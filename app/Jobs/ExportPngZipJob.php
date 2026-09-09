@@ -77,7 +77,8 @@ class ExportPngZipJob implements ShouldQueue
                     $heightPx = $isPortrait ? 1011 : 638;
                 }
 
-                $html = $renderer->renderFrontHtml($template, $student, $export->school, $isMirrored, $cardSize);
+                $colorPalette = $export->params['color_palette'] ?? 'rgb';
+                $html = $renderer->renderFrontHtml($template, $student, $export->school, $isMirrored, $cardSize, $colorPalette);
                 $png = $renderer->toPng($html, $widthPx, $heightPx);
 
                 $gradeName = preg_replace('/[^A-Za-z0-9_-]/', '', $enrollment?->grade?->name ?? 'Grade');

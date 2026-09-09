@@ -11,7 +11,7 @@ class CardRenderService
     /**
      * Render the front-side HTML of an ID card using the Blade component.
      */
-    public function renderFrontHtml($template, Student $student, School $school, bool $isMirrored = false, string $cardSize = 'punch'): string
+    public function renderFrontHtml($template, Student $student, School $school, bool $isMirrored = false, string $cardSize = 'punch', string $colorPalette = 'rgb'): string
     {
         $cardHtml = view('components.id-card-renderer', [
             'template' => $template,
@@ -22,6 +22,7 @@ class CardRenderService
             'forExport' => true,
             'isMirrored' => $isMirrored,
             'cardSize' => $cardSize,
+            'colorPalette' => $colorPalette,
         ])->render();
 
         return '<!DOCTYPE html>

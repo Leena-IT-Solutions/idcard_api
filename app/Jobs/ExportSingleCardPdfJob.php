@@ -97,6 +97,7 @@ class ExportSingleCardPdfJob implements ShouldQueue
                     'items' => $chunkItems,
                     'isMirrored' => $isMirrored,
                     'cardSize' => $cardSize,
+                    'colorPalette' => $export->params['color_palette'] ?? 'rgb',
                 ])->render();
 
                 $chunkPdf = $renderer->toPdf($html, $cardWidthMm, $cardHeightMm);

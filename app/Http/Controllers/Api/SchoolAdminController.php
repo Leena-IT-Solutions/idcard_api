@@ -1154,6 +1154,7 @@ class SchoolAdminController extends Controller
             'bleed_mm' => 'nullable|numeric',
             'margin_mm' => 'nullable|numeric',
             'gutter_mm' => 'nullable|numeric',
+            'color_palette' => 'nullable|string|in:rgb,cmyk,ymckt,monochrome_k',
         ]);
 
         $schoolId = $request->school_id;
@@ -1210,6 +1211,7 @@ class SchoolAdminController extends Controller
             'bleed_mm' => $request->bleed_mm ?? 0.0,
             'margin_mm' => $request->margin_mm ?? 0.0,
             'gutter_mm' => $request->gutter_mm ?? 4.0,
+            'color_palette' => $request->color_palette ?? 'rgb',
         ];
 
         $export = \App\Models\Export::create([

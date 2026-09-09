@@ -129,6 +129,7 @@ class ExportImpositionPdfJob implements ShouldQueue
                     'pages' => $pageChunk,
                     'isMirrored' => $isMirrored,
                     'cardSize' => $cardSize,
+                    'colorPalette' => $export->params['color_palette'] ?? 'rgb',
                 ])->render();
 
                 $chunkPdf = $renderer->toPdf($html, $layout['page_width_mm'], $layout['page_height_mm']);

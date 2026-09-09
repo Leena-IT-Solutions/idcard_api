@@ -7,6 +7,7 @@
     'forExport' => false,
     'isMirrored' => false,
     'cardSize' => 'punch', // 'punch' (86x54mm CR80) or 'bleed' (90x57mm canvas)
+    'colorPalette' => 'rgb', // 'rgb', 'cmyk', 'ymckt', 'monochrome_k'
 ])
 
 @php
@@ -223,11 +224,18 @@
     $innerLeft = $isPunchMode ? -round($bleedX * $scale) : 0;
     $innerTop = $isPunchMode ? -round($bleedY * $scale) : 0;
 
+    $paletteFilter = match($colorPalette ?? 'rgb') {
+        'monochrome_k' => 'filter: grayscale(100%) contrast(1.25); -webkit-filter: grayscale(100%) contrast(1.25);',
+        'cmyk' => 'filter: contrast(1.04) saturate(0.96); -webkit-filter: contrast(1.04) saturate(0.96);',
+        'ymckt' => 'text-rendering: geometricPrecision; -webkit-font-smoothing: antialiased;',
+        default => '',
+    };
+
     $containerStyle = $forExport 
         ? "position: relative; overflow: hidden; flex-shrink: 0; display: inline-block; vertical-align: top; user-select: none; width: {$scaledW}px; height: {$scaledH}px;"
         : "position: relative; overflow: hidden; flex-shrink: 0; display: inline-block; vertical-align: top; user-select: none; width: {$scaledW}px; height: {$scaledH}px; border-radius: {$cardRadius}px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08); border: 1px solid rgba(0,0,0,0.06);";
 
-    $cardStyle = "position: absolute; left: {$innerLeft}px; top: {$innerTop}px; width: {$widthPx}px; height: {$heightPx}px; transform: scale({$scale}); transform-origin: top left; background-color: #ffffff;";
+    $cardStyle = "position: absolute; left: {$innerLeft}px; top: {$innerTop}px; width: {$widthPx}px; height: {$heightPx}px; transform: scale({$scale}); transform-origin: top left; background-color: #ffffff; {$paletteFilter}";
 
     $bgStyle = "position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; z-index: 0; display: block;";
 @endphp
@@ -278,6 +286,20 @@
                     $fontWeight = $layer['font_weight'] ?? 'normal';
                     $fontFamily = $layer['font_family'] ?? 'Inter';
                     $color = $layer['color'] ?? '#ffffff';
+                    if (($colorPalette ?? 'rgb') === 'ymckt') {
+                        $hex = ltrim($color, '#');
+                        if (strlen($hex) === 6) {
+                            $r = hexdec(substr($hex, 0, 2));
+                            $g = hexdec(substr($hex, 2, 2));
+                            $b = hexdec(substr($hex, 4, 2));
+                            $brightness = ($r * 299 + $g * 587 + $b * 114) / 1000;
+                            if ($brightness < 185) {
+                                $color = '#000000';
+                            }
+                        } elseif (!in_array(strtolower($color), ['#ffffff', 'white', 'transparent'])) {
+                            $color = '#000000';
+                        }
+                    }
                     $align = $layer['align'] ?? 'left';
                     $textTransform = $layer['text_transform'] ?? $layer['text_case'] ?? 'none';
 

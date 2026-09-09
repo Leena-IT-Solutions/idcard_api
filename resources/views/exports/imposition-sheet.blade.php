@@ -103,7 +103,7 @@
                             $scaleRatio = $targetWidthMm / ($targetWidthPx / 3.7795275591); 
                         @endphp
                         <div class="card-inner-scale" style="transform: scale({{ round($scaleRatio, 4) }}); width: {{ round($targetWidthPx) }}px; height: {{ round($targetHeightPx) }}px;">
-                            <x-id-card-renderer :template="$template" :student="$student" :school="$school" :scale="1.0" :forExport="true" :isMirrored="$isMirrored ?? false" :cardSize="$cardSize ?? 'bleed'" />
+                            <x-id-card-renderer :template="$template" :student="$student" :school="$school" :scale="1.0" :forExport="true" :isMirrored="$isMirrored ?? false" :cardSize="$cardSize ?? 'bleed'" :colorPalette="$colorPalette ?? 'rgb'" />
                         </div>
                     </div>
                 </div>

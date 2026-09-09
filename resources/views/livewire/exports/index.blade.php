@@ -19,6 +19,7 @@ new class extends Component {
     public string $exportType = 'imposition_pdf'; // 'imposition_pdf', 'jpg_zip', 'single_card_pdf', 'excel_photo_zip'
     public string $exportPageSize = '297x210';
     public string $exportCardSize = 'punch'; // 'punch' (86x54mm CR80) or 'bleed' (90x57mm canvas)
+    public string $exportColorPalette = 'rgb'; // 'rgb', 'cmyk', 'ymckt', 'monochrome_k'
     public float $exportBleedMm = 0.0;
     public float $exportMarginMm = 0.0;
     public float $exportHorizontalGutterMm = 4.0;
@@ -185,6 +186,7 @@ new class extends Component {
             'student_ids' => $targetStudentIds,
             'page_size' => $this->exportPageSize,
             'card_size' => $this->exportCardSize,
+            'color_palette' => $this->exportColorPalette,
             'custom_width_mm' => $this->exportCustomWidthMm,
             'custom_height_mm' => $this->exportCustomHeightMm,
             'bleed_mm' => 0.0,
@@ -842,6 +844,95 @@ new class extends Component {
                         </label>
                     </div>
                 </div>
+
+                <!-- Color Palette & Print Ribbon Selector -->
+                <div class="pt-4 border-t border-gray-100 dark:border-gray-700/80 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <span class="text-xs font-bold text-gray-900 dark:text-gray-100 block">{{ __('Color Palette & Print Ribbon Profile') }}</span>
+                            <span class="text-[11px] text-gray-500 dark:text-gray-400">Select color model based on your printing technology (direct-to-card, offset press, or digital press).</span>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase {{ match($exportColorPalette) {
+                            'cmyk' => 'bg-cyan-100 text-cyan-800 dark:bg-cyan-950/60 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800',
+                            'ymckt' => 'bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200 dark:border-purple-800',
+                            'monochrome_k' => 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700',
+                            default => 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800'
+                        } }}">
+                            {{ match($exportColorPalette) {
+                                'cmyk' => '🖨️ CMYK Press Profile',
+                                'ymckt' => '🎯 YMCKT Resin K Ribbon',
+                                'monochrome_k' => '⚫ Monochrome K (1-Color)',
+                                default => '🌈 sRGB Digital Default'
+                            } }}
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <!-- RGB Option -->
+                        <label class="p-3.5 border rounded-2xl flex flex-col justify-between cursor-pointer transition {{ $exportColorPalette === 'rgb' ? 'border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/20 ring-2 ring-indigo-500/20 shadow-xs' : 'border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/30' }}">
+                            <div class="flex items-start gap-3">
+                                <input type="radio" wire:model.live="exportColorPalette" value="rgb" class="mt-0.5 text-indigo-600 focus:ring-indigo-500" />
+                                <div>
+                                    <span class="font-bold text-xs text-gray-900 dark:text-gray-100 block flex items-center gap-1.5">
+                                        <span>🌈 sRGB</span>
+                                        <span class="px-1.5 py-0.5 bg-indigo-100 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-200 rounded text-[9px] font-extrabold uppercase">Default</span>
+                                    </span>
+                                    <span class="text-[11px] text-gray-500 dark:text-gray-400 mt-1 block leading-relaxed">
+                                        Standard digital color space. Best for desktop card printer drivers (Zebra, Evolis, Badgy) where printer driver manages color translation, and digital sharing.
+                                    </span>
+                                </div>
+                            </div>
+                        </label>
+
+                        <!-- CMYK Option -->
+                        <label class="p-3.5 border rounded-2xl flex flex-col justify-between cursor-pointer transition {{ $exportColorPalette === 'cmyk' ? 'border-cyan-600 bg-cyan-50/50 dark:bg-cyan-950/20 ring-2 ring-cyan-500/20 shadow-xs' : 'border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/30' }}">
+                            <div class="flex items-start gap-3">
+                                <input type="radio" wire:model.live="exportColorPalette" value="cmyk" class="mt-0.5 text-cyan-600 focus:ring-cyan-500" />
+                                <div>
+                                    <span class="font-bold text-xs text-gray-900 dark:text-gray-100 block flex items-center gap-1.5">
+                                        <span>🖨️ CMYK</span>
+                                        <span class="px-1.5 py-0.5 bg-cyan-100 text-cyan-800 dark:bg-cyan-900 dark:text-cyan-200 rounded text-[9px] font-extrabold uppercase">Press / Offset</span>
+                                    </span>
+                                    <span class="text-[11px] text-gray-500 dark:text-gray-400 mt-1 block leading-relaxed">
+                                        Commercial 4-color press print gamut with deep rich blacks. Recommended for multi-card sheet imposition on digital presses & offset machines.
+                                    </span>
+                                </div>
+                            </div>
+                        </label>
+
+                        <!-- YMCKT Option -->
+                        <label class="p-3.5 border rounded-2xl flex flex-col justify-between cursor-pointer transition {{ $exportColorPalette === 'ymckt' ? 'border-purple-600 bg-purple-50/50 dark:bg-purple-950/20 ring-2 ring-purple-500/20 shadow-xs' : 'border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/30' }}">
+                            <div class="flex items-start gap-3">
+                                <input type="radio" wire:model.live="exportColorPalette" value="ymckt" class="mt-0.5 text-purple-600 focus:ring-purple-500" />
+                                <div>
+                                    <span class="font-bold text-xs text-gray-900 dark:text-gray-100 block flex items-center gap-1.5">
+                                        <span>🎯 YMCKT / YMCKO</span>
+                                        <span class="px-1.5 py-0.5 bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200 rounded text-[9px] font-extrabold uppercase">Thermal Resin K</span>
+                                    </span>
+                                    <span class="text-[11px] text-gray-500 dark:text-gray-400 mt-1 block leading-relaxed">
+                                        Optimized for thermal card printers (Fargo, Zebra, Datacard). Forces barcodes, QR codes, and text to crisp 100% solid black for maximum optical scanner readability.
+                                    </span>
+                                </div>
+                            </div>
+                        </label>
+
+                        <!-- Monochrome K Option -->
+                        <label class="p-3.5 border rounded-2xl flex flex-col justify-between cursor-pointer transition {{ $exportColorPalette === 'monochrome_k' ? 'border-slate-600 bg-slate-100/70 dark:bg-slate-800/60 ring-2 ring-slate-500/20 shadow-xs' : 'border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/30' }}">
+                            <div class="flex items-start gap-3">
+                                <input type="radio" wire:model.live="exportColorPalette" value="monochrome_k" class="mt-0.5 text-slate-600 focus:ring-slate-500" />
+                                <div>
+                                    <span class="font-bold text-xs text-gray-900 dark:text-gray-100 block flex items-center gap-1.5">
+                                        <span>⚫ Monochrome K</span>
+                                        <span class="px-1.5 py-0.5 bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-200 rounded text-[9px] font-extrabold uppercase">1-Color Ribbon</span>
+                                    </span>
+                                    <span class="text-[11px] text-gray-500 dark:text-gray-400 mt-1 block leading-relaxed">
+                                        High-contrast black & white grayscale conversion. Perfect for single-color black ribbon printing or pre-printed card shells.
+                                    </span>
+                                </div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
             </div>
 
             <!-- STEP 3: IMPOSITION PRINT SETTINGS (Shown if Imposition PDF selected) -->
@@ -1176,6 +1267,11 @@ new class extends Component {
                                     @if (is_array($exp->params) && !empty($exp->params['mirror_print']))
                                         <span class="px-1.5 py-0.5 bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 rounded text-[9px] font-black">MIRRORED</span>
                                     @endif
+                                    @if (is_array($exp->params) && !empty($exp->params['color_palette']) && $exp->params['color_palette'] !== 'rgb')
+                                        <span class="px-1.5 py-0.5 bg-purple-100 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 rounded text-[9px] font-black uppercase">
+                                            {{ strtoupper(str_replace('_', ' ', $exp->params['color_palette'])) }}
+                                        </span>
+                                    @endif
                                 </span>
                                 <span class="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 block">
                                     {{ $exp->created_at->format('M d, Y • H:i:s') }} • Total {{ $exp->total_items ?? 0 }} cards
@@ -1319,8 +1415,18 @@ new class extends Component {
                                         <span class="px-2.5 py-1 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 rounded-lg border border-indigo-100 dark:border-indigo-800">
                                             🔲 {{ $sheetLayout['cols'] }} × {{ $sheetLayout['rows'] }} = {{ $sheetLayout['cards_per_page'] }} cards/sheet
                                         </span>
-                                        <span class="px-2.5 py-1 bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 rounded-lg border border-purple-100 dark:border-purple-800">
-                                            ↔ H-Gap: {{ $sheetLayout['horizontal_gutter_mm'] }} mm • ↕ V-Gap: {{ $sheetLayout['vertical_gutter_mm'] }} mm
+                                        <span class="px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold {{ match($exportColorPalette) {
+                                            'cmyk' => 'bg-cyan-50 dark:bg-cyan-950/60 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-800',
+                                            'ymckt' => 'bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800',
+                                            'monochrome_k' => 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700',
+                                            default => 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                                        } }}">
+                                            🎨 {{ match($exportColorPalette) {
+                                                'cmyk' => 'CMYK Press',
+                                                'ymckt' => 'YMCKT Resin K',
+                                                'monochrome_k' => 'Monochrome K',
+                                                default => 'sRGB Default'
+                                            } }}
                                         </span>
                                     </div>
 
@@ -1472,7 +1578,8 @@ new class extends Component {
                                                         :previewMode="!$currentPreviewStudent" 
                                                         :forExport="true" 
                                                         :isMirrored="$exportMirrorPrint" 
-                                                        :cardSize="$exportCardSize" />
+                                                        :cardSize="$exportCardSize"
+                                                        :colorPalette="$exportColorPalette" />
                                                 </div>
                                             @else
                                                 <div class="w-64 h-40 bg-gray-800 text-gray-400 rounded-xl flex items-center justify-center text-xs">
