@@ -42,6 +42,7 @@ new class extends Component
         $roleCounts = [
             'saas_admin' => User::whereHas('roles', fn($q) => $q->where('slug', 'saas_admin'))->count(),
             'school_admin' => User::whereHas('roles', fn($q) => $q->where('slug', 'school_admin'))->count(),
+            'printing_press' => User::whereHas('roles', fn($q) => $q->where('slug', 'printing_press'))->count(),
             'teacher' => User::whereHas('roles', fn($q) => $q->where('slug', 'teacher'))->count(),
             'parent' => User::whereHas('roles', fn($q) => $q->where('slug', 'parent'))->count(),
         ];
@@ -233,9 +234,9 @@ new class extends Component
             <div class="mt-4">
                 <span class="text-3xl font-black text-gray-900 dark:text-gray-100 tracking-tight">{{ number_format($totalUsers) }}</span>
             </div>
-            <div class="mt-3 flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 pt-3 border-t border-gray-100 dark:border-gray-700/60">
-                <span class="truncate">{{ $roleCounts['school_admin'] }} Admins • {{ $roleCounts['teacher'] }} Teachers</span>
-                <span class="font-bold text-indigo-600 dark:text-indigo-400">{{ $roleCounts['parent'] }} {{ __('Parents') }}</span>
+            <div class="mt-3 flex items-center justify-between gap-2 text-xs text-gray-500 dark:text-gray-400 pt-3 border-t border-gray-100 dark:border-gray-700/60">
+                <span class="truncate">{{ $roleCounts['school_admin'] }} Admins • {{ $roleCounts['printing_press'] }} {{ \Illuminate\Support\Str::plural('Press', $roleCounts['printing_press']) }} • {{ $roleCounts['teacher'] }} Staff</span>
+                <span class="font-bold text-indigo-600 dark:text-indigo-400 shrink-0">{{ $roleCounts['parent'] }} {{ __('Parents') }}</span>
             </div>
         </div>
 
@@ -427,6 +428,10 @@ new class extends Component
                 <div class="flex items-center justify-between p-3 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20">
                     <span class="text-xs text-amber-800 dark:text-amber-300 font-medium">{{ __('School Admins') }}</span>
                     <span class="text-xs font-bold text-amber-900 dark:text-amber-200">{{ $roleCounts['school_admin'] }}</span>
+                </div>
+                <div class="flex items-center justify-between p-3 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/20">
+                    <span class="text-xs text-indigo-800 dark:text-indigo-300 font-medium">{{ __('Printing Presses') }}</span>
+                    <span class="text-xs font-bold text-indigo-900 dark:text-indigo-200">{{ $roleCounts['printing_press'] }}</span>
                 </div>
                 <div class="flex items-center justify-between p-3 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20">
                     <span class="text-xs text-emerald-800 dark:text-emerald-300 font-medium">{{ __('Teachers & Staff') }}</span>

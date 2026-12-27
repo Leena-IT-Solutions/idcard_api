@@ -41,6 +41,16 @@ class RazorpayController extends Controller
             'notes' => 'nullable|string|max:500',
         ]);
 
+        $school = School::findOrFail($request->school_id);
+        $user = auth()->user();
+
+        if (! $user || (! $user->hasRole('saas_admin') && ! $user->isDirectOrgAdmin((int) $school->id))) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Only the organization administrator can purchase wallet credits for this organization.',
+            ], 403);
+        }
+
         $api = $this->getRazorpayApi();
         if (!$api) {
             return response()->json([
@@ -48,9 +58,6 @@ class RazorpayController extends Controller
                 'message' => 'Razorpay payment gateway is not configured yet. Please contact the administrator.',
             ], 422);
         }
-
-        $school = School::findOrFail($request->school_id);
-        $user = auth()->user();
 
         // Calculate pricing slab
         $calc = CreditPlan::calculateForQuantity((int)$request->requested_cards);
@@ -138,6 +145,13 @@ class RazorpayController extends Controller
 
         $order = CreditOrder::findOrFail($request->credit_order_id);
         $user = auth()->user();
+
+        if (! $user || (! $user->hasRole('saas_admin') && ! $user->isDirectOrgAdmin((int) $order->school_id))) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthorized access to credit order.',
+            ], 403);
+        }
 
         // If already approved, return success (idempotent)
         if ($order->status === 'approved') {

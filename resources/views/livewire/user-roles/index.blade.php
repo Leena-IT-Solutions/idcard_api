@@ -118,9 +118,22 @@ new class extends Component {
         }
     }
 
+    protected function requireDirectOrgAdminSchoolId(): ?int
+    {
+        $activeSchoolId = (int) session('active_school_id', 0);
+        if (! $activeSchoolId) {
+            return null;
+        }
+        $user = auth()->user();
+        if (! $user || ! $user->isDirectOrgAdmin($activeSchoolId)) {
+            abort(403);
+        }
+        return $activeSchoolId;
+    }
+
     public function loadData()
     {
-        $activeSchoolId = session('active_school_id');
+        $activeSchoolId = $this->requireDirectOrgAdminSchoolId();
         if (!$activeSchoolId) {
             $this->activeMembers = [];
             $this->pendingInvites = [];
@@ -162,7 +175,7 @@ new class extends Component {
 
     public function openCreateModal()
     {
-        if (!session('active_school_id')) {
+        if (! $this->requireDirectOrgAdminSchoolId()) {
             $this->addError('roleSlug', 'Please select a school first.');
             return;
         }
@@ -176,7 +189,7 @@ new class extends Component {
 
     public function sendInvitation()
     {
-        $activeSchoolId = session('active_school_id');
+        $activeSchoolId = $this->requireDirectOrgAdminSchoolId();
         if (!$activeSchoolId) {
             $this->addError('roleSlug', 'Please select a school first.');
             return;
@@ -282,8 +295,9 @@ new class extends Component {
 
     public function deleteMember()
     {
-        if ($this->memberToDelete) {
-            $assignment = SchoolUserRole::findOrFail($this->memberToDelete);
+        $activeSchoolId = $this->requireDirectOrgAdminSchoolId();
+        if ($this->memberToDelete && $activeSchoolId) {
+            $assignment = SchoolUserRole::where('school_id', $activeSchoolId)->findOrFail($this->memberToDelete);
             $assignment->delete();
 
             $this->memberToDelete = null;
@@ -300,8 +314,9 @@ new class extends Component {
 
     public function revokeInvite()
     {
-        if ($this->inviteToRevoke) {
-            $invitation = SchoolInvitation::findOrFail($this->inviteToRevoke);
+        $activeSchoolId = $this->requireDirectOrgAdminSchoolId();
+        if ($this->inviteToRevoke && $activeSchoolId) {
+            $invitation = SchoolInvitation::where('school_id', $activeSchoolId)->findOrFail($this->inviteToRevoke);
             $invitation->delete();
 
             $this->inviteToRevoke = null;
@@ -312,7 +327,10 @@ new class extends Component {
 
     public function openEditModal($id)
     {
-        $member = SchoolUserRole::with(['role', 'assignments.grade', 'assignments.division'])->findOrFail($id);
+        $activeSchoolId = $this->requireDirectOrgAdminSchoolId();
+        $member = SchoolUserRole::with(['role', 'assignments.grade', 'assignments.division'])
+            ->where('school_id', $activeSchoolId)
+            ->findOrFail($id);
         $this->editingMemberId = $id;
         $this->roleSlug = $member->role->slug;
         $this->tempAssignments = [];
@@ -330,7 +348,8 @@ new class extends Component {
 
     public function saveEdit()
     {
-        $member = SchoolUserRole::findOrFail($this->editingMemberId);
+        $activeSchoolId = $this->requireDirectOrgAdminSchoolId();
+        $member = SchoolUserRole::where('school_id', $activeSchoolId)->findOrFail($this->editingMemberId);
         $role = Role::whereIn('slug', ['school_admin', 'teacher'])->where('slug', $this->roleSlug)->firstOrFail();
 
         if ($this->roleSlug === 'teacher') {

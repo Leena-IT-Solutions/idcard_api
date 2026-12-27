@@ -39,9 +39,32 @@ new class extends Component {
         $this->loadGrades();
     }
 
+    protected function resolveAuthorizedSchoolId(): ?int
+    {
+        $user = auth()->user();
+        if (! $user) {
+            abort(403);
+        }
+
+        $activeSchoolId = (int) session('active_school_id', 0);
+        if (! $activeSchoolId && $user->hasRole('saas_admin')) {
+            $activeSchoolId = (int) (School::first()?->id ?? 0);
+        }
+
+        if (! $activeSchoolId) {
+            return null;
+        }
+
+        if (! $user->canManageOrgOperations($activeSchoolId)) {
+            abort(403);
+        }
+
+        return $activeSchoolId;
+    }
+
     public function loadGrades()
     {
-        $activeSchoolId = session('active_school_id') ?: School::first()?->id;
+        $activeSchoolId = $this->resolveAuthorizedSchoolId();
         if ($activeSchoolId) {
             $this->schoolGrades = Grade::where('school_id', $activeSchoolId)
                 ->orderBy('name', 'asc')
@@ -53,7 +76,7 @@ new class extends Component {
 
     public function customizeMasterTemplate($templateId)
     {
-        $activeSchoolId = session('active_school_id') ?: School::first()?->id;
+        $activeSchoolId = $this->resolveAuthorizedSchoolId();
         if (!$activeSchoolId) {
             $this->addError('general', 'Please select an active school first.');
             return;
@@ -144,7 +167,7 @@ new class extends Component {
 
     public function createBlankSchoolTemplate($orientation = 'landscape')
     {
-        $activeSchoolId = session('active_school_id') ?: School::first()?->id;
+        $activeSchoolId = $this->resolveAuthorizedSchoolId();
         if (!$activeSchoolId) {
             $this->addError('general', 'Please select an active school first.');
             return;
@@ -174,7 +197,7 @@ new class extends Component {
 
     public function assignToSchool($templateId, $isSchoolTpl = false)
     {
-        $activeSchoolId = session('active_school_id') ?: School::first()?->id;
+        $activeSchoolId = $this->resolveAuthorizedSchoolId();
         if (!$activeSchoolId) {
             $this->addError('general', 'No active school selected.');
             return;
@@ -182,13 +205,19 @@ new class extends Component {
 
         $school = School::find($activeSchoolId);
         if ($school) {
+            if ($isSchoolTpl) {
+                $schoolTpl = SchoolTemplate::where('school_id', $activeSchoolId)->where('id', $templateId)->first();
+                if (! $schoolTpl) {
+                    abort(403);
+                }
+            }
             // Unmark is_default on all custom school templates for this school first
             SchoolTemplate::where('school_id', $activeSchoolId)->update(['is_default' => false]);
 
             if ($isSchoolTpl) {
                 $school->update(['template_id' => (string) $templateId]);
-                SchoolTemplate::where('id', $templateId)->update(['is_default' => true]);
-                $this->selectedTemplateForAssign = SchoolTemplate::find($templateId);
+                SchoolTemplate::where('school_id', $activeSchoolId)->where('id', $templateId)->update(['is_default' => true]);
+                $this->selectedTemplateForAssign = SchoolTemplate::where('school_id', $activeSchoolId)->find($templateId);
             } else {
                 $school->update(['template_id' => (string) $templateId]);
                 $this->selectedTemplateForAssign = Template::find($templateId);
@@ -202,7 +231,7 @@ new class extends Component {
 
     public function revokeFromSchool()
     {
-        $activeSchoolId = session('active_school_id') ?: School::first()?->id;
+        $activeSchoolId = $this->resolveAuthorizedSchoolId();
         if (!$activeSchoolId) return;
 
         $school = School::find($activeSchoolId);
@@ -216,7 +245,7 @@ new class extends Component {
 
     public function deleteSchoolTemplate($templateId)
     {
-        $activeSchoolId = session('active_school_id') ?: School::first()?->id;
+        $activeSchoolId = $this->resolveAuthorizedSchoolId();
         if (!$activeSchoolId) return;
 
         $st = SchoolTemplate::where('school_id', $activeSchoolId)->where('id', $templateId)->first();
@@ -248,8 +277,14 @@ new class extends Component {
 
     public function assignToGrade($gradeId, $templateId, $isSchoolTpl = false)
     {
-        $grade = Grade::find($gradeId);
+        $activeSchoolId = $this->resolveAuthorizedSchoolId();
+        if (! $activeSchoolId) return;
+
+        $grade = Grade::where('school_id', $activeSchoolId)->find($gradeId);
         if ($grade) {
+            if ($isSchoolTpl && ! SchoolTemplate::where('school_id', $activeSchoolId)->where('id', $templateId)->exists()) {
+                abort(403);
+            }
             if ($isSchoolTpl) {
                 $grade->update([
                     'school_template_id' => $templateId,
@@ -271,7 +306,10 @@ new class extends Component {
 
     public function revokeFromGrade($gradeId)
     {
-        $grade = Grade::find($gradeId);
+        $activeSchoolId = $this->resolveAuthorizedSchoolId();
+        if (! $activeSchoolId) return;
+
+        $grade = Grade::where('school_id', $activeSchoolId)->find($gradeId);
         if ($grade) {
             $grade->update([
                 'template_id' => null,
@@ -360,7 +398,7 @@ new class extends Component {
             return redirect()->route('templates.edit', ['template' => $master->id, 'type' => 'master']);
         }
 
-        $activeSchoolId = session('active_school_id');
+        $activeSchoolId = $this->resolveAuthorizedSchoolId();
         if (!$activeSchoolId) {
             $this->addError('general', 'No active school selected.');
             return;

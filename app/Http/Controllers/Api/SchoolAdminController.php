@@ -47,8 +47,12 @@ class SchoolAdminController extends Controller
             abort(403, 'Unauthorized access to school directory.');
         }
  
-        $divisionIds = $teacherRole->assignments()->pluck('division_id')->toArray();
-        $gradeIds = $teacherRole->assignments()->pluck('grade_id')->toArray();
+        $assignments = $teacherRole->assignments()->get(['grade_id', 'division_id'])
+            ->map(fn ($a) => ['grade_id' => $a->grade_id, 'division_id' => $a->division_id])
+            ->toArray();
+
+        $divisionIds = array_column($assignments, 'division_id');
+        $gradeIds = array_column($assignments, 'grade_id');
  
         if ($teacherRole->division_id) {
             $divisionIds[] = $teacherRole->division_id;
@@ -56,11 +60,18 @@ class SchoolAdminController extends Controller
         if ($teacherRole->grade_id) {
             $gradeIds[] = $teacherRole->grade_id;
         }
+        if (empty($assignments) && $teacherRole->grade_id) {
+            $assignments[] = [
+                'grade_id' => $teacherRole->grade_id,
+                'division_id' => $teacherRole->division_id,
+            ];
+        }
  
         return [
             'restricted' => true,
-            'grades' => array_unique($gradeIds),
-            'divisions' => array_unique($divisionIds)
+            'grades' => array_values(array_unique(array_filter($gradeIds))),
+            'divisions' => array_values(array_unique(array_filter($divisionIds))),
+            'assignments' => $assignments,
         ];
     }
  
@@ -952,10 +963,27 @@ class SchoolAdminController extends Controller
         return response()->json($invitations);
     }
 
+    private function findAuthorizedUserInvitation(User $user, string $id): \App\Models\SchoolInvitation
+    {
+        return \App\Models\SchoolInvitation::with('assignments')
+            ->where('id', $id)
+            ->where('status', 'pending')
+            ->where(function ($q) use ($user) {
+                $q->where('user_id', $user->id);
+                if ($user->email) {
+                    $q->orWhere('email', $user->email);
+                }
+                if ($user->mobile) {
+                    $q->orWhere('mobile', $user->mobile);
+                }
+            })
+            ->firstOrFail();
+    }
+
     public function acceptUserInvitation(string $id)
     {
         $user = auth()->user();
-        $invite = \App\Models\SchoolInvitation::with('assignments')->findOrFail($id);
+        $invite = $this->findAuthorizedUserInvitation($user, $id);
 
         // Check duplicate mapping
         $exists = \App\Models\SchoolUserRole::where('user_id', $user->id)
@@ -997,7 +1025,7 @@ class SchoolAdminController extends Controller
     public function declineUserInvitation(string $id)
     {
         $user = auth()->user();
-        $invite = \App\Models\SchoolInvitation::findOrFail($id);
+        $invite = $this->findAuthorizedUserInvitation($user, $id);
 
         // Mark invite as declined
         $invite->update([
@@ -1222,6 +1250,7 @@ class SchoolAdminController extends Controller
         ]);
 
         try {
+            // Note: Each Export*Job deducts credits from the organization wallet upon successful completion.
             if ($request->boolean('sync', true)) {
                 match ($request->type) {
                     'excel_photo_zip' => \App\Jobs\ExportExcelPhotoZipJob::dispatchSync($export->id),
@@ -1239,14 +1268,6 @@ class SchoolAdminController extends Controller
                     'imposition_pdf' => \App\Jobs\ExportImpositionPdfJob::dispatch($export->id),
                 };
             }
-
-            // Deduct credits on successful dispatch/completion
-            $school->deductCredits(
-                $neededCredits,
-                "Export: {$request->type} — {$neededCredits} student cards (Export #{$export->id})",
-                $export,
-                $user
-            );
         } catch (\Throwable $e) {
             $export->update(['status' => 'failed', 'error_message' => $e->getMessage()]);
         }
@@ -1288,8 +1309,18 @@ class SchoolAdminController extends Controller
         $request->validate(['school_id' => 'required|exists:schools,id']);
         $user = auth()->user();
 
-        if ($export->school_id != $request->school_id || $export->user_id != $user->id) {
+        $schoolId = (int) $request->school_id;
+        if ($export->school_id != $schoolId || ! $user->canAccessOrgMembersOrExports($schoolId)) {
             return response()->json(['success' => false, 'message' => 'Unauthorized access to export record.'], 403);
+        }
+
+        if (! $user->isDirectOrgAdmin($schoolId)) {
+            $actingPress = $user->actingPressForOrg($schoolId);
+            $ownsExport = ($export->user_id == $user->id)
+                || ($actingPress && (int) $export->printing_press_id === (int) $actingPress->id);
+            if (! $ownsExport) {
+                return response()->json(['success' => false, 'message' => 'Unauthorized access to export record.'], 403);
+            }
         }
 
         if ($export->file_path) {

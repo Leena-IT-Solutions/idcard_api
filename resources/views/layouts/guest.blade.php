@@ -15,7 +15,7 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="font-sans antialiased bg-slate-950 text-white min-h-screen flex flex-col justify-between selection:bg-amber-500 selection:text-slate-950">
-        <div class="relative min-h-screen flex flex-col lg:flex-row">
+        <div class="relative min-h-screen overflow-x-hidden flex flex-col lg:flex-row">
             
             <!-- Glow background decorations -->
             <div class="absolute top-0 left-1/4 w-96 h-96 bg-indigo-900/20 rounded-full blur-3xl pointer-events-none"></div>

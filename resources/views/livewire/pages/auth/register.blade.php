@@ -761,6 +761,7 @@ new #[Layout('layouts.guest')] class extends Component
                 <div class="relative">
                     <input wire:model="password"
                            id="password"
+                           type="password"
                            :type="showPassword ? 'text' : 'password'"
                            name="password"
                            required

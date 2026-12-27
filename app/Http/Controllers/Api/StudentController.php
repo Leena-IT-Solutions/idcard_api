@@ -78,26 +78,30 @@ class StudentController extends Controller
         return response()->json($student, 201);
     }
 
-    public function show(string $id)
+    protected function authorizeStudentAccess(?Student $student): void
     {
         $user = auth()->user();
-        $student = Student::findOrFail($id);
-
-        if ($user && $user->hasRole('parent') && $student->user_id !== $user->id) {
+        if (! $user || ! $student) {
             abort(403, 'Unauthorized access to student record.');
         }
+
+        if ($student->user_id !== $user->id && ! $user->hasRole('saas_admin')) {
+            abort(403, 'Unauthorized access to student record.');
+        }
+    }
+
+    public function show(string $id)
+    {
+        $student = Student::findOrFail($id);
+        $this->authorizeStudentAccess($student);
 
         return response()->json($student);
     }
 
     public function update(Request $request, string $id)
     {
-        $user = auth()->user();
         $student = Student::findOrFail($id);
-
-        if ($user && $user->hasRole('parent') && $student->user_id !== $user->id) {
-            abort(403, 'Unauthorized to update student record.');
-        }
+        $this->authorizeStudentAccess($student);
         
         $validated = $request->validate([
             'first_name' => 'sometimes|required|string|max:255',
@@ -124,12 +128,8 @@ class StudentController extends Controller
 
     public function destroy(string $id)
     {
-        $user = auth()->user();
         $student = Student::findOrFail($id);
-
-        if ($user && $user->hasRole('parent') && $student->user_id !== $user->id) {
-            abort(403, 'Unauthorized to delete student record.');
-        }
+        $this->authorizeStudentAccess($student);
 
         // Delete photo if it exists
         if ($student->photo_path && \Illuminate\Support\Facades\Storage::disk('public')->exists($student->photo_path)) {

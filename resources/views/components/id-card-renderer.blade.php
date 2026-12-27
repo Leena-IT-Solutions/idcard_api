@@ -24,7 +24,7 @@
     $heightPx = $isPortrait ? 1011 : 638;
 
     $bgPath = is_object($template) 
-        ? ($template->background_image ?: (is_object($template->masterTemplate ?? null) ? $template->masterTemplate->background_image : null)) 
+        ? (($template->background_image ?? null) ?: (is_object($template->masterTemplate ?? null) ? ($template->masterTemplate->background_image ?? null) : null)) 
         : ($template['background_image'] ?? ($template['master_template']['background_image'] ?? null));
 
     // Student fields

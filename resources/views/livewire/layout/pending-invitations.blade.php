@@ -36,30 +36,54 @@ new class extends Component {
             ->get();
     }
 
+    protected function findPendingInvitationForUser(User $user, $id): SchoolInvitation
+    {
+        return SchoolInvitation::with(['school', 'assignments'])
+            ->where('id', $id)
+            ->where('status', 'pending')
+            ->where(function ($q) use ($user) {
+                $q->where('user_id', $user->id);
+                if ($user->email) {
+                    $q->orWhere('email', $user->email);
+                }
+                if ($user->mobile) {
+                    $q->orWhere('mobile', $user->mobile);
+                }
+            })
+            ->firstOrFail();
+    }
+
     public function acceptInvite($id)
     {
         $user = auth()->user();
-        $invite = SchoolInvitation::with('assignments')->findOrFail($id);
+        $invite = $this->findPendingInvitationForUser($user, $id);
 
-        // 1. Create mapping under school user roles
-        $userRole = SchoolUserRole::create([
-            'user_id' => $user->id,
-            'school_id' => $invite->school_id,
-            'role_id' => $invite->role_id,
-            'grade_id' => $invite->grade_id,
-            'division_id' => $invite->division_id,
-        ]);
+        $exists = SchoolUserRole::where('user_id', $user->id)
+            ->where('school_id', $invite->school_id)
+            ->where('role_id', $invite->role_id)
+            ->exists();
 
-        foreach ($invite->assignments as $asg) {
-            SchoolUserRoleAssignment::create([
-                'school_user_role_id' => $userRole->id,
-                'grade_id' => $asg->grade_id,
-                'division_id' => $asg->division_id,
+        if (! $exists) {
+            // 1. Create mapping under school user roles
+            $userRole = SchoolUserRole::create([
+                'user_id' => $user->id,
+                'school_id' => $invite->school_id,
+                'role_id' => $invite->role_id,
+                'grade_id' => $invite->grade_id,
+                'division_id' => $invite->division_id,
             ]);
-        }
 
-        // 2. Sync to user's standard roles pivot table
-        $user->roles()->syncWithoutDetaching([$invite->role_id]);
+            foreach ($invite->assignments as $asg) {
+                SchoolUserRoleAssignment::create([
+                    'school_user_role_id' => $userRole->id,
+                    'grade_id' => $asg->grade_id,
+                    'division_id' => $asg->division_id,
+                ]);
+            }
+
+            // 2. Sync to user's standard roles pivot table
+            $user->roles()->syncWithoutDetaching([$invite->role_id]);
+        }
 
         // 3. Mark invite as accepted
         $invite->update([
@@ -79,7 +103,7 @@ new class extends Component {
     public function declineInvite($id)
     {
         $user = auth()->user();
-        $invite = SchoolInvitation::findOrFail($id);
+        $invite = $this->findPendingInvitationForUser($user, $id);
 
         // Mark invite as declined
         $invite->update([

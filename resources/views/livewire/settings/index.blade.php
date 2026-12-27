@@ -40,6 +40,13 @@ new class extends Component {
     public string $toastMessage = '';
     public string $toastType = 'success';
 
+    public function boot(): void
+    {
+        if (! auth()->user()?->hasRole('saas_admin')) {
+            abort(403);
+        }
+    }
+
     public function mount(): void
     {
         // Partner & Onboarding

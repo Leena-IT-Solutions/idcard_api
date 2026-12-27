@@ -35,6 +35,27 @@ new class extends Component {
     public array $undoStack = [];
     public array $redoStack = [];
 
+    protected function authorizeTemplateAccess(): void
+    {
+        $user = auth()->user();
+        if (! $user || ! $this->template) {
+            abort(403);
+        }
+
+        if ($this->type === 'master' || $this->template instanceof Template) {
+            if (! $user->hasRole('saas_admin')) {
+                abort(403, 'Only SaaS Admin can edit System Master Templates.');
+            }
+            return;
+        }
+
+        if ($this->template instanceof SchoolTemplate) {
+            if (! $user->canManageOrgOperations((int) $this->template->school_id)) {
+                abort(403, 'Unauthorized access to organization template.');
+            }
+        }
+    }
+
     public function mount($templateId, $type = 'master')
     {
         $this->templateId = $templateId;
@@ -58,6 +79,8 @@ new class extends Component {
             session()->flash('error', 'Template not found.');
             return redirect()->route('templates');
         }
+
+        $this->authorizeTemplateAccess();
 
         $this->templateName = $this->template->name ?? ($this->type === 'school' && $this->template->masterTemplate ? $this->template->masterTemplate->name : '');
         $this->orientation = $this->template->orientation ?? ($this->type === 'school' && $this->template->masterTemplate ? $this->template->masterTemplate->orientation : 'landscape');
@@ -905,6 +928,7 @@ new class extends Component {
     public function deleteBackgroundImage()
     {
         if (!$this->template) return;
+        $this->authorizeTemplateAccess();
 
         $bgPath = $this->template->background_image;
         if ($bgPath && !str_starts_with($bgPath, 'http') && Storage::disk('public')->exists($bgPath)) {
@@ -922,6 +946,7 @@ new class extends Component {
     public function saveStudioDesign()
     {
         if (!$this->template) return;
+        $this->authorizeTemplateAccess();
 
         $bgPath = $this->template->background_image;
         if ($this->bgUpload) {

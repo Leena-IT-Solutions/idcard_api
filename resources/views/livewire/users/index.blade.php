@@ -76,7 +76,7 @@ new class extends Component
 
     public function loadUsers()
     {
-        if (! auth()->user()->hasAnyRole(['saas_admin', 'school_admin'])) {
+        if (! auth()->user()->hasRole('saas_admin')) {
             abort(403);
         }
 
@@ -118,6 +118,9 @@ new class extends Component
 
     public function openEditModal($id)
     {
+        if (! auth()->user()->hasRole('saas_admin')) {
+            abort(403);
+        }
         $this->resetForm();
         $user = User::with('roles')->findOrFail($id);
         $this->userId = $user->id;
@@ -141,7 +144,7 @@ new class extends Component
 
     public function saveUser()
     {
-        if (! auth()->user()->hasAnyRole(['saas_admin', 'school_admin'])) {
+        if (! auth()->user()->hasRole('saas_admin')) {
             abort(403);
         }
 
@@ -181,6 +184,7 @@ new class extends Component
         }
 
         // Sync roles
+        $wasEditing = (bool) $this->userId;
         $roleIds = Role::whereIn('slug', $this->selectedRoles)->pluck('id')->toArray();
         $user->roles()->sync($roleIds);
 
@@ -188,7 +192,7 @@ new class extends Component
         $this->resetForm();
         $this->loadUsers();
 
-        session()->flash('message', $this->userId ? 'User updated successfully.' : 'User created successfully.');
+        session()->flash('message', $wasEditing ? 'User updated successfully.' : 'User created successfully.');
     }
 
     public function confirmDelete($id)
@@ -199,7 +203,7 @@ new class extends Component
 
     public function deleteUser()
     {
-        if (! auth()->user()->hasAnyRole(['saas_admin', 'school_admin'])) {
+        if (! auth()->user()->hasRole('saas_admin')) {
             abort(403);
         }
         if ($this->userToDeleteId) {

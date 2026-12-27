@@ -102,6 +102,11 @@ new class extends Component {
             return;
         }
 
+        $user = auth()->user();
+        if (! $user || (! $user->hasRole('saas_admin') && ! $user->isDirectOrgAdmin((int) $school->id))) {
+            abort(403);
+        }
+
         $this->validate([
             'requestedCards' => 'required|integer|min:1|max:50000',
             'orderNotes' => 'nullable|string|max:500',
