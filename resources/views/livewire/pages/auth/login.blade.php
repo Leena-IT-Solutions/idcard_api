@@ -48,8 +48,8 @@ new #[Layout('layouts.guest')] class extends Component
             <div class="flex justify-between items-center mb-1.5">
                 <label for="password" class="block text-xs font-bold text-slate-400 uppercase tracking-widest">Password</label>
                 @if (Route::has('password.request'))
-                    <a class="text-xs font-semibold text-amber-400 hover:text-amber-350 transition" href="{{ route('password.request') }}" wire:navigate>
-                        Forgot?
+                    <a class="text-xs font-semibold text-amber-400 hover:text-amber-300 transition" href="{{ route('password.request') }}" wire:navigate>
+                        Forgot password?
                     </a>
                 @endif
             </div>

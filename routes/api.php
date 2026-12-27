@@ -10,9 +10,12 @@ use App\Http\Controllers\Api\CampaignController;
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/register', [AuthController::class, 'register']);
 Route::get('/registration-config', [AuthController::class, 'registrationConfig']);
-Route::post('/send-otp', [AuthController::class, 'sendOtp']);
-Route::post('/verify-otp', [AuthController::class, 'verifyOtp']);
-Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
+Route::post('/send-otp', [AuthController::class, 'sendOtp'])->middleware('throttle:10,1');
+Route::post('/verify-otp', [AuthController::class, 'verifyOtp'])->middleware('throttle:15,1');
+Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:10,1');
+Route::post('/forgot-password/send-otp', [AuthController::class, 'sendForgotPasswordOtp'])->middleware('throttle:10,1');
+Route::post('/forgot-password/verify-otp', [AuthController::class, 'verifyForgotPasswordOtp'])->middleware('throttle:15,1');
+Route::post('/forgot-password/reset', [AuthController::class, 'resetForgotPassword'])->middleware('throttle:10,1');
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::get('/user', [AuthController::class, 'user']);

@@ -164,6 +164,10 @@ class AuthController extends Controller
 
     public function forgotPassword(Request $request)
     {
+        if ($request->filled('mobile')) {
+            return $this->sendForgotPasswordOtp($request);
+        }
+
         $request->validate([
             'email' => 'required|email|exists:users,email',
         ]);
@@ -175,6 +179,142 @@ class AuthController extends Controller
         return $status === \Illuminate\Support\Facades\Password::RESET_LINK_SENT
             ? response()->json(['message' => __($status)])
             : response()->json(['message' => __($status)], 400);
+    }
+
+    /**
+     * Step 1 of WhatsApp OTP Forgot Password: validate registered mobile & dispatch 6-digit WhatsApp OTP.
+     */
+    public function sendForgotPasswordOtp(Request $request)
+    {
+        $normalized = \App\Support\PhoneNumber::normalize((string) $request->input('mobile'));
+        $request->merge(['mobile' => $normalized ?? (string) $request->input('mobile')]);
+
+        $request->validate([
+            'mobile' => ['required', 'string', 'regex:/^[6-9]\d{9}$/'],
+        ], [
+            'mobile.regex' => 'Enter a valid 10-digit Indian mobile number starting with 6-9.',
+        ]);
+
+        $otpService = new \App\Services\WhatsAppOtpService();
+        $user = $otpService->findUserByMobile($request->mobile);
+
+        if (! $user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No account found with this mobile number.',
+                'errors' => [
+                    'mobile' => ['No account found with this mobile number.'],
+                ],
+            ], 422);
+        }
+
+        $result = $otpService->sendPasswordResetOtp($request->mobile);
+
+        if (! $result['success']) {
+            return response()->json([
+                'success' => false,
+                'message' => $result['message'],
+                'retry_after_seconds' => $result['retry_after_seconds'] ?? null,
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => $result['message'],
+            'expires_in_seconds' => $result['expires_in_seconds'] ?? 300,
+            'cooldown_seconds' => $result['cooldown_seconds'] ?? 30,
+        ]);
+    }
+
+    /**
+     * Step 2 of WhatsApp OTP Forgot Password: verify 6-digit OTP and issue single-use reset token.
+     */
+    public function verifyForgotPasswordOtp(Request $request)
+    {
+        $normalized = \App\Support\PhoneNumber::normalize((string) $request->input('mobile'));
+        $request->merge([
+            'mobile' => $normalized ?? (string) $request->input('mobile'),
+            'otp' => preg_replace('/\D/', '', (string) $request->input('otp')),
+        ]);
+
+        $request->validate([
+            'mobile' => ['required', 'string', 'regex:/^[6-9]\d{9}$/'],
+            'otp' => ['required', 'string', 'size:6'],
+        ]);
+
+        $otpService = new \App\Services\WhatsAppOtpService();
+        if (! $otpService->findUserByMobile($request->mobile)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No account found with this mobile number.',
+            ], 422);
+        }
+
+        $resetToken = $otpService->verifyPasswordResetOtp($request->mobile, $request->otp);
+
+        if (! $resetToken) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invalid or expired WhatsApp OTP code. Please try again.',
+                'errors' => [
+                    'otp' => ['Invalid or expired WhatsApp OTP code. Please try again.'],
+                ],
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'WhatsApp OTP verified successfully.',
+            'reset_token' => $resetToken,
+        ]);
+    }
+
+    /**
+     * Step 3 of WhatsApp OTP Forgot Password: validate single-use reset token and update password.
+     */
+    public function resetForgotPassword(Request $request)
+    {
+        $normalized = \App\Support\PhoneNumber::normalize((string) $request->input('mobile'));
+        $request->merge(['mobile' => $normalized ?? (string) $request->input('mobile')]);
+
+        $passwordRules = ['required', 'string', 'min:8'];
+        if ($request->has('password_confirmation')) {
+            $passwordRules[] = 'confirmed';
+        }
+
+        $request->validate([
+            'mobile' => ['required', 'string', 'regex:/^[6-9]\d{9}$/'],
+            'reset_token' => ['required', 'string', 'min:32'],
+            'password' => $passwordRules,
+        ]);
+
+        $otpService = new \App\Services\WhatsAppOtpService();
+        $user = $otpService->findUserByMobile($request->mobile);
+
+        if (! $user || ! $otpService->validatePasswordResetToken($request->mobile, $request->reset_token)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Your password reset session is invalid or has expired. Please verify your mobile number again.',
+                'errors' => [
+                    'reset_token' => ['Invalid or expired password reset session.'],
+                ],
+            ], 422);
+        }
+
+        $user->forceFill([
+            'password' => Hash::make($request->password),
+            'remember_token' => \Illuminate\Support\Str::random(60),
+        ])->save();
+
+        $user->tokens()->delete();
+        $otpService->clearPasswordResetState($request->mobile);
+
+        event(new \Illuminate\Auth\Events\PasswordReset($user));
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Your password has been reset successfully. Please sign in with your new password.',
+        ]);
     }
 
     public function updateProfile(Request $request)
