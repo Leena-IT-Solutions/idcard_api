@@ -22,7 +22,7 @@ new #[Layout('layouts.guest')] class extends Component
 {
     public int $step = 1; // 1: Account Type, 2: Mobile & OTP, 3: Login Details, 4: Org / Press Setup
 
-    public string $accountType = 'parent'; // parent | organization | printing_press
+    public string $accountType = ''; // '' (unselected) | parent | organization | printing_press
     public bool $createSchoolAccount = false;
 
     // Step 2: Mobile & WhatsApp OTP
@@ -68,7 +68,6 @@ new #[Layout('layouts.guest')] class extends Component
                 $this->invitedPressName = $press->name;
                 $this->partnerPressCode = $press->invite_code;
                 $this->accountType = 'organization';
-                $this->step = 2;
                 Cookie::queue('icard_press_invite', $press->invite_code, 60 * 24 * 30);
             }
         }
@@ -86,11 +85,11 @@ new #[Layout('layouts.guest')] class extends Component
 
     protected function effectiveAccountType(): string
     {
-        if ($this->createSchoolAccount && $this->accountType === 'parent') {
+        if ($this->createSchoolAccount && in_array($this->accountType, ['', 'parent'], true)) {
             return 'organization';
         }
 
-        return $this->accountType;
+        return $this->accountType !== '' ? $this->accountType : 'parent';
     }
 
     public function chooseAccountType(string $type): void
@@ -100,14 +99,15 @@ new #[Layout('layouts.guest')] class extends Component
         }
 
         $this->accountType = $type;
-        $this->resetErrorBag();
-        $this->step = 2;
+        $this->resetErrorBag('accountType');
     }
 
     public function nextFromStep1(): void
     {
         $this->validate([
             'accountType' => ['required', 'in:parent,organization,printing_press'],
+        ], [
+            'accountType.required' => 'Please select an account type before continuing.',
         ]);
 
         $this->step = 2;
@@ -254,6 +254,9 @@ new #[Layout('layouts.guest')] class extends Component
     public function register(): void
     {
         $effectiveType = $this->effectiveAccountType();
+        if ($this->accountType === '') {
+            $this->accountType = $effectiveType;
+        }
 
         $rules = [
             'accountType' => ['required', 'in:parent,organization,printing_press'],
@@ -421,9 +424,15 @@ new #[Layout('layouts.guest')] class extends Component
         $totalSteps = $this->totalSteps;
         $currentStep = min($step, $totalSteps);
         $roleBadgeLabel = match($accountType) {
-            'printing_press' => 'Printing Press (Free)',
+            'printing_press' => 'Printing Press',
             'organization' => 'Organization',
             default => 'Parent / Member',
+        };
+        $continueRoleLabel = match($accountType) {
+            'printing_press' => 'Continue as Printing Press →',
+            'organization' => 'Continue as Organization →',
+            'parent' => 'Continue as Parent / Member →',
+            default => 'Select an Account Type',
         };
         $orgFormLabels = \App\Models\School::labelsForType($orgType);
     @endphp
@@ -513,60 +522,82 @@ new #[Layout('layouts.guest')] class extends Component
     <!-- STEP 1: CHOOSE ACCOUNT TYPE                                             -->
     <!-- ======================================================================= -->
     @if($currentStep === 1)
-        <div class="space-y-3" role="radiogroup" aria-label="Account Type">
-            <!-- Option 1: Parent / Member -->
-            <button type="button" wire:click="chooseAccountType('parent')"
-                    class="w-full text-left p-4 rounded-2xl border transition duration-200 flex items-center gap-4 cursor-pointer group {{ $accountType === 'parent' ? 'border-amber-500 bg-amber-500/10 shadow-lg shadow-amber-500/5' : 'border-slate-800 bg-slate-950/60 hover:border-slate-700 hover:bg-slate-900/70' }}">
-                <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 {{ $accountType === 'parent' ? 'bg-amber-400 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-800 group-hover:border-slate-700' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
-                    </svg>
-                </div>
-                <div class="flex-1 min-w-0">
-                    <span class="text-sm font-extrabold text-white block">Parent / Member</span>
-                    <span class="text-xs text-slate-400 mt-0.5 block">Submit photo and ID card details for your school or company</span>
-                </div>
-                <svg class="w-5 h-5 text-slate-500 group-hover:text-amber-400 group-hover:translate-x-0.5 transition shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-                </svg>
-            </button>
-
-            <!-- Option 2: Organization -->
-            <button type="button" wire:click="chooseAccountType('organization')"
-                    class="w-full text-left p-4 rounded-2xl border transition duration-200 flex items-center gap-4 cursor-pointer group {{ $accountType === 'organization' ? 'border-amber-500 bg-amber-500/10 shadow-lg shadow-amber-500/5' : 'border-slate-800 bg-slate-950/60 hover:border-slate-700 hover:bg-slate-900/70' }}">
-                <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 {{ $accountType === 'organization' ? 'bg-amber-400 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-800 group-hover:border-slate-700' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
-                    </svg>
-                </div>
-                <div class="flex-1 min-w-0">
-                    <span class="text-sm font-extrabold text-white block">Organization</span>
-                    <span class="text-xs text-slate-400 mt-0.5 block">School, College, or Company collecting & managing ID cards</span>
-                </div>
-                <svg class="w-5 h-5 text-slate-500 group-hover:text-amber-400 group-hover:translate-x-0.5 transition shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-                </svg>
-            </button>
-
-            <!-- Option 3: Printing Press -->
-            <button type="button" wire:click="chooseAccountType('printing_press')"
-                    class="w-full text-left p-4 rounded-2xl border transition duration-200 flex items-center gap-4 cursor-pointer group {{ $accountType === 'printing_press' ? 'border-amber-500 bg-amber-500/10 shadow-lg shadow-amber-500/5' : 'border-slate-800 bg-slate-950/60 hover:border-slate-700 hover:bg-slate-900/70' }}">
-                <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 {{ $accountType === 'printing_press' ? 'bg-amber-400 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-800 group-hover:border-slate-700' }}">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
-                    </svg>
-                </div>
-                <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-2">
-                        <span class="text-sm font-extrabold text-white">Printing Press Partner</span>
-                        <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-[10px] font-black uppercase">Free</span>
+        <div class="space-y-4">
+            <div class="space-y-3" role="radiogroup" aria-label="Account Type">
+                <!-- Option 1: Parent / Member -->
+                <button type="button" role="radio" aria-checked="{{ $accountType === 'parent' ? 'true' : 'false' }}" wire:click="chooseAccountType('parent')"
+                        class="w-full text-left p-4 rounded-2xl border transition duration-200 flex items-center gap-4 cursor-pointer group {{ $accountType === 'parent' ? 'border-amber-500 bg-amber-500/10 shadow-lg shadow-amber-500/5' : 'border-slate-800 bg-slate-950/60 hover:border-slate-700 hover:bg-slate-900/70' }}">
+                    <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition {{ $accountType === 'parent' ? 'bg-amber-400 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-800 group-hover:border-slate-700' }}">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/>
+                        </svg>
                     </div>
-                    <span class="text-xs text-slate-400 mt-0.5 block">Onboard client organizations, design templates & export print sheets</span>
-                </div>
-                <svg class="w-5 h-5 text-slate-500 group-hover:text-amber-400 group-hover:translate-x-0.5 transition shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-                </svg>
-            </button>
+                    <div class="flex-1 min-w-0">
+                        <span class="text-sm font-extrabold text-white block">Parent / Member</span>
+                        <span class="text-xs text-slate-400 mt-0.5 block">Submit photo and ID card details for your school or company</span>
+                    </div>
+                    <div class="w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition {{ $accountType === 'parent' ? 'border-amber-400 bg-amber-400 text-slate-950' : 'border-slate-700 group-hover:border-slate-500' }}">
+                        @if($accountType === 'parent')
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/>
+                            </svg>
+                        @endif
+                    </div>
+                </button>
+
+                <!-- Option 2: Organization -->
+                <button type="button" role="radio" aria-checked="{{ $accountType === 'organization' ? 'true' : 'false' }}" wire:click="chooseAccountType('organization')"
+                        class="w-full text-left p-4 rounded-2xl border transition duration-200 flex items-center gap-4 cursor-pointer group {{ $accountType === 'organization' ? 'border-amber-500 bg-amber-500/10 shadow-lg shadow-amber-500/5' : 'border-slate-800 bg-slate-950/60 hover:border-slate-700 hover:bg-slate-900/70' }}">
+                    <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition {{ $accountType === 'organization' ? 'bg-amber-400 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-800 group-hover:border-slate-700' }}">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
+                        </svg>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <span class="text-sm font-extrabold text-white block">Organization</span>
+                        <span class="text-xs text-slate-400 mt-0.5 block">School, College, or Company collecting & managing ID cards</span>
+                    </div>
+                    <div class="w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition {{ $accountType === 'organization' ? 'border-amber-400 bg-amber-400 text-slate-950' : 'border-slate-700 group-hover:border-slate-500' }}">
+                        @if($accountType === 'organization')
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/>
+                            </svg>
+                        @endif
+                    </div>
+                </button>
+
+                <!-- Option 3: Printing Press -->
+                <button type="button" role="radio" aria-checked="{{ $accountType === 'printing_press' ? 'true' : 'false' }}" wire:click="chooseAccountType('printing_press')"
+                        class="w-full text-left p-4 rounded-2xl border transition duration-200 flex items-center gap-4 cursor-pointer group {{ $accountType === 'printing_press' ? 'border-amber-500 bg-amber-500/10 shadow-lg shadow-amber-500/5' : 'border-slate-800 bg-slate-950/60 hover:border-slate-700 hover:bg-slate-900/70' }}">
+                    <div class="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 transition {{ $accountType === 'printing_press' ? 'bg-amber-400 text-slate-950' : 'bg-slate-900 text-slate-300 border border-slate-800 group-hover:border-slate-700' }}">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+                        </svg>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <span class="text-sm font-extrabold text-white block">Printing Press Partner</span>
+                        <span class="text-xs text-slate-400 mt-0.5 block">Onboard client organizations, design templates & export print sheets</span>
+                    </div>
+                    <div class="w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition {{ $accountType === 'printing_press' ? 'border-amber-400 bg-amber-400 text-slate-950' : 'border-slate-700 group-hover:border-slate-500' }}">
+                        @if($accountType === 'printing_press')
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"/>
+                            </svg>
+                        @endif
+                    </div>
+                </button>
+            </div>
+
+            <x-input-error :messages="$errors->get('accountType')" class="mt-1" />
+
+            <div class="pt-1">
+                <button type="button"
+                        wire:click="nextFromStep1"
+                        @disabled($accountType === '')
+                        class="w-full min-h-12 flex justify-center items-center px-6 py-3.5 text-sm font-bold rounded-xl transition duration-200 {{ $accountType !== '' ? 'text-slate-950 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 shadow-lg shadow-amber-500/10 cursor-pointer' : 'bg-slate-800/70 text-slate-500 border border-slate-800 cursor-not-allowed' }}">
+                    {{ $continueRoleLabel }}
+                </button>
+            </div>
         </div>
     @endif
 
@@ -800,7 +831,7 @@ new #[Layout('layouts.guest')] class extends Component
                 <div class="pt-2">
                     <button type="submit" wire:loading.attr="disabled" wire:target="completeStep4Registration,register"
                             class="w-full min-h-12 flex justify-center items-center px-6 py-3.5 text-sm font-bold text-slate-950 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 rounded-xl transition shadow-lg shadow-amber-500/10 cursor-pointer">
-                        <span wire:loading.remove wire:target="completeStep4Registration,register">Create Free Press Account →</span>
+                        <span wire:loading.remove wire:target="completeStep4Registration,register">Create Printing Press Account →</span>
                         <span wire:loading wire:target="completeStep4Registration,register">Setting up press...</span>
                     </button>
                 </div>

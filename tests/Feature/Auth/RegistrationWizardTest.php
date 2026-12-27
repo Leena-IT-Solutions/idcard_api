@@ -24,7 +24,11 @@ class RegistrationWizardTest extends TestCase
     {
         $component = Volt::test('pages.auth.register')
             ->assertSet('step', 1)
+            ->assertSet('accountType', '')
             ->call('chooseAccountType', 'parent')
+            ->assertSet('step', 1)
+            ->assertSet('accountType', 'parent')
+            ->call('nextFromStep1')
             ->assertSet('step', 2)
             ->set('mobile', '9876509001')
             ->call('sendWhatsAppOtp')
@@ -68,6 +72,8 @@ class RegistrationWizardTest extends TestCase
 
         $component = Volt::test('pages.auth.register')
             ->call('chooseAccountType', 'organization')
+            ->assertSet('step', 1)
+            ->call('nextFromStep1')
             ->assertSet('step', 2)
             ->set('mobile', '9876509002')
             ->call('sendWhatsAppOtp')
@@ -135,6 +141,8 @@ class RegistrationWizardTest extends TestCase
 
         Volt::test('pages.auth.register')
             ->call('chooseAccountType', 'printing_press')
+            ->assertSet('step', 1)
+            ->call('nextFromStep1')
             ->assertSet('step', 2)
             ->set('mobile', '9876509099')
             ->call('sendWhatsAppOtp')
