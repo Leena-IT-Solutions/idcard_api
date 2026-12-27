@@ -55,14 +55,11 @@ new class extends Component
             <div class="flex-1 overflow-y-auto px-3 py-4 space-y-1">
                 @php
                     $user = auth()->user();
-                    $activeSchoolId = session('active_school_id');
+                    $activeSchoolId = (int) session('active_school_id', 0);
                     $isSaasAdmin = $user->hasRole('saas_admin');
-                    
-                    // Context-specific school_admin assignment in active school
-                    $isSchoolAdmin = $activeSchoolId && \App\Models\SchoolUserRole::where('user_id', $user->id)
-                        ->where('school_id', $activeSchoolId)
-                        ->whereHas('role', function($q) { $q->where('slug', 'school_admin'); })
-                        ->exists();
+                    $isSchoolAdmin = $user->isDirectOrgAdmin($activeSchoolId);
+                    $managingPress = $user->activeManagingPressForOrg($activeSchoolId);
+                    $canManageOrgOps = $user->canManageOrgOperations($activeSchoolId);
 
                     // Context-specific teacher assignment in active school
                     $isTeacher = $activeSchoolId && \App\Models\SchoolUserRole::where('user_id', $user->id)
@@ -70,6 +67,7 @@ new class extends Component
                         ->whereHas('role', function($q) { $q->where('slug', 'teacher'); })
                         ->exists();
 
+                    $canAccessMembersOrExports = $canManageOrgOps || $isTeacher;
                     $orgLabels = \App\Support\OrgLabels::current();
                     $isDashboard = request()->routeIs('dashboard');
                 @endphp
@@ -163,7 +161,7 @@ new class extends Component
                     </a>
                 @endif
 
-                @if($isSaasAdmin || $isSchoolAdmin || $isTeacher)
+                @if($isSaasAdmin || $canManageOrgOps || $isTeacher || $isPressMember || $user->hasRole('school_admin'))
                     <!-- Organization Management Divider & Header -->
                     <div class="pt-3 pb-1 px-3">
                         <div class="border-t border-gray-200 dark:border-gray-800 mb-2"></div>
@@ -173,7 +171,19 @@ new class extends Component
                     </div>
                 @endif
 
-                @if($isSaasAdmin || $isSchoolAdmin || (!$activeSchoolId && $user->hasRole('school_admin')))
+                @if($managingPress && ! $isSchoolAdmin)
+                    @php
+                        $managedSchool = $activeSchoolId ? \App\Models\School::find($activeSchoolId) : null;
+                    @endphp
+                    @if($managedSchool)
+                        <div class="mx-2 my-1 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200/70 dark:border-amber-800/50 text-[11px] flex items-center justify-between">
+                            <span class="font-bold text-amber-800 dark:text-amber-300">Org Credits</span>
+                            <span class="font-mono font-black text-amber-900 dark:text-amber-200">{{ number_format($managedSchool->credits_balance) }}</span>
+                        </div>
+                    @endif
+                @endif
+
+                @if($isSaasAdmin || $canManageOrgOps || $isPressMember || $user->hasRole('school_admin'))
                     @php
                         $isSchools = request()->routeIs('schools');
                     @endphp
@@ -208,6 +218,7 @@ new class extends Component
                 @if($isSaasAdmin || $isSchoolAdmin)
                     @php
                         $isUserRoles = request()->routeIs('user-roles');
+                        $isPrintingPartners = request()->routeIs('printing-partners');
                     @endphp
                     <a href="{{ route('user-roles') }}" wire:navigate class="group w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-200 {{ $isUserRoles ? 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 shadow-sm' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800/40 hover:text-gray-900 dark:hover:text-gray-200' }}">
                         <svg class="h-5 w-5 transition-colors duration-200 {{ $isUserRoles ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400 dark:text-gray-500 group-hover:text-gray-600 dark:group-hover:text-gray-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -215,9 +226,16 @@ new class extends Component
                         </svg>
                         <span>{{ __('User Roles') }}</span>
                     </a>
+
+                    <a href="{{ route('printing-partners') }}" wire:navigate class="group w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-200 {{ $isPrintingPartners ? 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 shadow-sm' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800/40 hover:text-gray-900 dark:hover:text-gray-200' }}">
+                        <svg class="h-5 w-5 transition-colors duration-200 {{ $isPrintingPartners ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400 dark:text-gray-500 group-hover:text-gray-600 dark:group-hover:text-gray-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+                        </svg>
+                        <span>{{ __('Printing Partners') }}</span>
+                    </a>
                 @endif
 
-                @if($isSaasAdmin || $isSchoolAdmin)
+                @if($canManageOrgOps)
                     @php
                         $isGradesDivisions = request()->routeIs('grades-divisions');
                     @endphp
@@ -227,9 +245,7 @@ new class extends Component
                         </svg>
                         <span>{{ $orgLabels['grade_division'] }}</span>
                     </a>
-                @endif
 
-                @if($isSaasAdmin || $isSchoolAdmin)
                     @php
                         $isCampaigns = request()->routeIs('campaigns');
                     @endphp
@@ -239,9 +255,7 @@ new class extends Component
                         </svg>
                         <span>{{ __('Campaigns') }}</span>
                     </a>
-                @endif
 
-                @if($isSaasAdmin || $isSchoolAdmin)
                     @php
                         $isParentAccess = request()->routeIs('parent-access');
                     @endphp
@@ -253,27 +267,7 @@ new class extends Component
                     </a>
                 @endif
 
-                @php
-                    $isPressMember = $user->hasRole('printing_press') || $user->printingPresses()->exists();
-                    $isPressProfile = request()->routeIs('press.profile');
-                @endphp
-                @if($isPressMember)
-                    <div class="pt-3 pb-1 px-3">
-                        <div class="border-t border-gray-200 dark:border-gray-800 mb-2"></div>
-                        <p class="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 dark:text-gray-500">
-                            {{ __('Printing Press Partner') }}
-                        </p>
-                    </div>
-
-                    <a href="{{ route('press.profile') }}" wire:navigate class="group w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-200 {{ $isPressProfile ? 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 shadow-sm' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800/40 hover:text-gray-900 dark:hover:text-gray-200' }}">
-                        <svg class="h-5 w-5 transition-colors duration-200 {{ $isPressProfile ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400 dark:text-gray-500 group-hover:text-gray-600 dark:group-hover:text-gray-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
-                        </svg>
-                        <span>{{ __('Press Profile & Team') }}</span>
-                    </a>
-                @endif
-
-                @if($isSaasAdmin || $isSchoolAdmin || $isTeacher)
+                @if($canAccessMembersOrExports)
                     @php
                         $isStudents = request()->routeIs('students');
                     @endphp
@@ -295,7 +289,7 @@ new class extends Component
                     </a>
                 @endif
 
-                @if($isSaasAdmin || $isSchoolAdmin)
+                @if($isSaasAdmin || $canManageOrgOps)
                     @php
                         $isTemplates = request()->routeIs('templates');
                     @endphp

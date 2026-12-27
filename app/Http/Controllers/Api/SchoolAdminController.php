@@ -29,14 +29,8 @@ class SchoolAdminController extends Controller
     private function getPermittedScopes($schoolId)
     {
         $user = auth()->user();
-        $isSaasAdmin = $user->hasRole('saas_admin');
-        
-        $isSchoolAdmin = \App\Models\SchoolUserRole::where('user_id', $user->id)
-            ->where('school_id', $schoolId)
-            ->whereHas('role', function($q) { $q->where('slug', 'school_admin'); })
-            ->exists();
- 
-        if ($isSaasAdmin || $isSchoolAdmin) {
+
+        if ($user->canManageOrgOperations((int) $schoolId)) {
             return [
                 'restricted' => false,
                 'grades' => [],

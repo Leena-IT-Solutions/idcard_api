@@ -2,8 +2,6 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\School;
-use App\Models\SchoolUserRole;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -12,20 +10,18 @@ class EnsureActiveSchoolContext
 {
     /**
      * Ensure an authenticated user always has a valid active_school_id in session,
-     * including right after automatic re-authentication via Remember-Me cookies.
+     * including right after automatic re-authentication via Remember-Me cookies
+     * or immediately after an organization revokes a printing press.
      */
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
 
         if ($user && $request->hasSession()) {
-            $activeSchoolId = $request->session()->get('active_school_id');
+            $activeSchoolId = (int) $request->session()->get('active_school_id', 0);
+            $accessibleSchoolIds = $user->accessibleSchoolIds();
 
-            $accessibleSchoolIds = $user->hasRole('saas_admin')
-                ? School::orderBy('name', 'asc')->pluck('id')->all()
-                : SchoolUserRole::where('user_id', $user->id)->pluck('school_id')->unique()->values()->all();
-
-            if (! $activeSchoolId || ! in_array($activeSchoolId, $accessibleSchoolIds)) {
+            if (! $activeSchoolId || ! in_array($activeSchoolId, $accessibleSchoolIds, true)) {
                 if (count($accessibleSchoolIds) > 0) {
                     $request->session()->put('active_school_id', $accessibleSchoolIds[0]);
                 } else {

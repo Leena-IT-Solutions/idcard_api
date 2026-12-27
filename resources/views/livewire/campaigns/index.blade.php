@@ -41,14 +41,9 @@ new class extends Component {
     protected function checkAuthorization()
     {
         $user = auth()->user();
-        $activeSchoolId = session('active_school_id');
+        $activeSchoolId = (int) session('active_school_id', 0);
 
-        $isSchoolAdmin = $activeSchoolId && SchoolUserRole::where('user_id', $user->id)
-            ->where('school_id', $activeSchoolId)
-            ->whereHas('role', function($q) { $q->where('slug', 'school_admin'); })
-            ->exists();
-
-        if (!$user->hasRole('saas_admin') && !$isSchoolAdmin) {
+        if (! $user->canManageOrgOperations($activeSchoolId)) {
             abort(403);
         }
     }

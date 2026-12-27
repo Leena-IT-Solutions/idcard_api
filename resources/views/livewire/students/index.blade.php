@@ -378,18 +378,12 @@ new class extends Component
     public function getPermittedScopes()
     {
         $user = auth()->user();
-        $activeSchoolId = session('active_school_id');
+        $activeSchoolId = (int) session('active_school_id', 0);
         if (!$activeSchoolId || !$user) {
             return ['restricted' => true, 'grades' => [], 'divisions' => []];
         }
 
-        $isSaasAdmin = $user->hasRole('saas_admin');
-        $isSchoolAdmin = \App\Models\SchoolUserRole::where('user_id', $user->id)
-            ->where('school_id', $activeSchoolId)
-            ->whereHas('role', function($q) { $q->where('slug', 'school_admin'); })
-            ->exists();
-
-        if ($isSaasAdmin || $isSchoolAdmin) {
+        if ($user->canManageOrgOperations($activeSchoolId)) {
             return [
                 'restricted' => false,
                 'grades' => [],

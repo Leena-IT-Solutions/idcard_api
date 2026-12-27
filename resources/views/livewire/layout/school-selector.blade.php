@@ -34,14 +34,7 @@ new class extends Component {
 
     protected function getAccessibleSchoolIds($user)
     {
-        if ($user->hasRole('saas_admin')) {
-            return School::orderBy('name', 'asc')->pluck('id')->toArray();
-        }
-
-        return SchoolUserRole::where('user_id', $user->id)
-            ->pluck('school_id')
-            ->unique()
-            ->toArray();
+        return $user->accessibleSchoolIds();
     }
 
     public function updatedActiveSchoolId($value)
@@ -65,11 +58,10 @@ new class extends Component {
     @php
         $user = auth()->user();
         if ($user) {
-            if ($user->hasRole('saas_admin')) {
-                $schools = \App\Models\School::orderBy('name', 'asc')->get();
-            } else {
-                $schools = \App\Models\School::whereIn('id', \App\Models\SchoolUserRole::where('user_id', $user->id)->pluck('school_id'))->orderBy('name', 'asc')->get();
-            }
+            $accessibleIds = $user->accessibleSchoolIds();
+            $schools = empty($accessibleIds)
+                ? collect()
+                : \App\Models\School::whereIn('id', $accessibleIds)->orderBy('name', 'asc')->get();
         } else {
             $schools = collect();
         }

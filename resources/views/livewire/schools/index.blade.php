@@ -2,7 +2,14 @@
 
 use Livewire\Volt\Component;
 use Livewire\WithFileUploads;
+use App\Models\OrganizationPress;
+use App\Models\PrintingPress;
+use App\Models\Role;
 use App\Models\School;
+use App\Models\SchoolInvitation;
+use App\Models\SchoolUserRole;
+use App\Models\User;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
@@ -25,6 +32,11 @@ new class extends Component {
     public $website = '';
     public $school_code = '';
     public $principal_name = '';
+
+    // Press / Partner fields when creating a new organization
+    public string $partnerPressCode = '';
+    public string $adminInviteMobile = '';
+    public string $adminInviteEmail = '';
 
     // Modal state
     public $isModalOpen = false;
@@ -60,12 +72,12 @@ new class extends Component {
             return;
         }
 
-        $query = School::query();
+        $query = School::with(['activePrintingPresses']);
 
-        // If not a saas_admin, scope by school user roles mapping
+        // Scope by centralized accessibleSchoolIds() (includes direct roles + active press links)
         if (!$user->hasRole('saas_admin')) {
-            $assignedSchoolIds = \App\Models\SchoolUserRole::where('user_id', $user->id)->pluck('school_id');
-            $query->whereIn('id', $assignedSchoolIds);
+            $accessibleIds = $user->accessibleSchoolIds();
+            $query->whereIn('id', $accessibleIds);
         }
 
         if ($this->search) {
@@ -87,20 +99,19 @@ new class extends Component {
         $this->resetValidation();
         $this->reset([
             'schoolId', 'name', 'logo', 'currentLogoPath', 'address', 
-            'contact_number', 'email', 'website', 'school_code', 'principal_name'
+            'contact_number', 'email', 'website', 'school_code', 'principal_name',
+            'adminInviteMobile', 'adminInviteEmail'
         ]);
         $this->type = School::TYPE_SCHOOL;
+        $this->partnerPressCode = strtoupper(trim((string) (session('pending_press_invite_code') ?: request()->cookie('icard_press_invite', ''))));
         $this->isModalOpen = true;
     }
 
     public function openEditModal($id)
     {
         $user = auth()->user();
-        if (!$user->hasRole('saas_admin')) {
-            $assignedSchoolIds = \App\Models\SchoolUserRole::where('user_id', $user->id)->pluck('school_id')->toArray();
-            if (!in_array($id, $assignedSchoolIds)) {
-                abort(403);
-            }
+        if (!$user->canManageOrgOperations((int) $id)) {
+            abort(403);
         }
 
         $this->resetValidation();
@@ -123,7 +134,17 @@ new class extends Component {
 
     public function saveSchool()
     {
-        $validated = $this->validate([
+        $user = auth()->user();
+        $isNew = !$this->schoolId;
+
+        if (!$isNew && !$user->canManageOrgOperations((int) $this->schoolId)) {
+            abort(403);
+        }
+
+        $activePress = $user->activePrintingPress();
+        $isCreatingAsPress = $isNew && $activePress && !$user->hasRole('saas_admin') && !$user->hasRole('school_admin');
+
+        $rules = [
             'name' => 'required|string|max:255',
             'type' => ['required', Rule::in(array_keys(School::TYPES))],
             'logo' => 'nullable|image|max:2048', // 2MB max logo
@@ -133,49 +154,127 @@ new class extends Component {
             'website' => 'nullable|url|max:255',
             'school_code' => 'nullable|string|max:50',
             'principal_name' => 'nullable|string|max:255',
+        ];
+
+        if ($isNew) {
+            $rules['partnerPressCode'] = 'nullable|string|max:25';
+            $rules['adminInviteMobile'] = ['nullable', 'regex:/^[6-9]\d{9}$/'];
+            $rules['adminInviteEmail'] = 'nullable|email|max:255';
+        }
+
+        $this->validate($rules, [
+            'adminInviteMobile.regex' => 'Enter a valid 10-digit mobile number starting with 6-9.',
         ]);
+
+        // Validate optional partnerPressCode if provided by an organization admin
+        $linkedPressFromCode = null;
+        $linkedViaMethod = OrganizationPress::LINKED_CODE;
+        if ($isNew && !$isCreatingAsPress && trim($this->partnerPressCode) !== '') {
+            $normalizedCode = strtoupper(trim($this->partnerPressCode));
+            $linkedPressFromCode = PrintingPress::where('invite_code', $normalizedCode)
+                ->where('status', PrintingPress::STATUS_ACTIVE)
+                ->first();
+
+            if (!$linkedPressFromCode) {
+                $this->addError('partnerPressCode', 'Invalid or inactive Printing Press partner code.');
+                return;
+            }
+
+            $cookieOrSessionCode = strtoupper(trim((string) (session('pending_press_invite_code') ?: request()->cookie('icard_press_invite', ''))));
+            if ($cookieOrSessionCode !== '' && $cookieOrSessionCode === $normalizedCode) {
+                $linkedViaMethod = OrganizationPress::LINKED_INVITE_LINK;
+            }
+        }
 
         $logoPath = $this->currentLogoPath;
 
         if ($this->logo) {
-            // Delete old logo if it exists
             if ($this->currentLogoPath && Storage::disk('public')->exists($this->currentLogoPath)) {
                 Storage::disk('public')->delete($this->currentLogoPath);
             }
-            // Store new logo
             $logoPath = $this->logo->store('logos', 'public');
         }
 
-        $isNew = !$this->schoolId;
+        $attributes = [
+            'name' => $this->name,
+            'type' => $this->type,
+            'logo_path' => $logoPath,
+            'address' => $this->address,
+            'contact_number' => $this->contact_number,
+            'email' => $this->email,
+            'website' => $this->website,
+            'school_code' => $this->school_code,
+            'principal_name' => $this->principal_name,
+        ];
 
-        $school = School::updateOrCreate(
-            ['id' => $this->schoolId],
-            [
-                'name' => $this->name,
-                'type' => $this->type,
-                'logo_path' => $logoPath,
-                'address' => $this->address,
-                'contact_number' => $this->contact_number,
-                'email' => $this->email,
-                'website' => $this->website,
-                'school_code' => $this->school_code,
-                'principal_name' => $this->principal_name,
-            ]
-        );
+        if ($isNew && $isCreatingAsPress && $activePress) {
+            $attributes['created_by_press_id'] = $activePress->id;
+        }
+
+        $school = School::updateOrCreate(['id' => $this->schoolId], $attributes);
 
         if ($isNew) {
-            $schoolAdminRole = \App\Models\Role::where('slug', 'school_admin')->first();
-            if ($schoolAdminRole) {
-                \App\Models\SchoolUserRole::create([
+            $schoolAdminRole = Role::firstOrCreate(['slug' => 'school_admin'], ['name' => 'School Admin']);
+
+            if ($isCreatingAsPress && $activePress) {
+                // Link the printing press as manager (organization retains ownership)
+                OrganizationPress::updateOrCreate(
+                    ['school_id' => $school->id, 'printing_press_id' => $activePress->id],
+                    [
+                        'linked_via' => OrganizationPress::LINKED_CREATED,
+                        'status' => OrganizationPress::STATUS_ACTIVE,
+                        'created_by' => $user->id,
+                        'revoked_by' => null,
+                        'revoked_at' => null,
+                    ]
+                );
+
+                // Invite or link the organization's admin owner if mobile or email was provided
+                $invMobile = trim($this->adminInviteMobile);
+                $invEmail = strtolower(trim($this->adminInviteEmail));
+                if ($invMobile !== '' || $invEmail !== '') {
+                    $existingOwner = User::query()
+                        ->when($invMobile !== '' && $invEmail !== '', fn ($q) => $q->where('mobile', $invMobile)->orWhere('email', $invEmail))
+                        ->when($invMobile !== '' && $invEmail === '', fn ($q) => $q->where('mobile', $invMobile))
+                        ->when($invMobile === '' && $invEmail !== '', fn ($q) => $q->where('email', $invEmail))
+                        ->first();
+
+                    SchoolInvitation::create([
+                        'school_id' => $school->id,
+                        'role_id' => $schoolAdminRole->id,
+                        'email' => $invEmail ?: ($existingOwner?->email),
+                        'mobile' => $invMobile ?: ($existingOwner?->mobile),
+                        'user_id' => ($existingOwner && $existingOwner->id !== $user->id) ? $existingOwner->id : null,
+                        'status' => 'pending',
+                    ]);
+                }
+            } else {
+                // Direct organization creator becomes school_admin owner
+                SchoolUserRole::firstOrCreate([
                     'school_id' => $school->id,
-                    'user_id' => auth()->id(),
+                    'user_id' => $user->id,
                     'role_id' => $schoolAdminRole->id,
                 ]);
+
+                if ($linkedPressFromCode) {
+                    OrganizationPress::updateOrCreate(
+                        ['school_id' => $school->id, 'printing_press_id' => $linkedPressFromCode->id],
+                        [
+                            'linked_via' => $linkedViaMethod,
+                            'status' => OrganizationPress::STATUS_ACTIVE,
+                            'created_by' => $user->id,
+                            'revoked_by' => null,
+                            'revoked_at' => null,
+                        ]
+                    );
+                    session()->forget('pending_press_invite_code');
+                    Cookie::queue(Cookie::forget('icard_press_invite'));
+                }
             }
         }
 
-        // If active school is not set, set this as active school
-        if (!session('active_school_id')) {
+        // Set active context
+        if (!session('active_school_id') || $isNew) {
             session(['active_school_id' => $school->id]);
         }
 
@@ -188,11 +287,8 @@ new class extends Component {
     public function confirmDeletion($id)
     {
         $user = auth()->user();
-        if (!$user->hasRole('saas_admin')) {
-            $assignedSchoolIds = \App\Models\SchoolUserRole::where('user_id', $user->id)->pluck('school_id')->toArray();
-            if (!in_array($id, $assignedSchoolIds)) {
-                abort(403);
-            }
+        if (!$user->isDirectOrgAdmin((int) $id)) {
+            abort(403);
         }
 
         $this->schoolToDelete = $id;
@@ -204,17 +300,11 @@ new class extends Component {
         $user = auth()->user();
         if (!$user) return;
 
-        // If not a saas_admin, check if they are mapped to this school
-        if (!$user->hasRole('saas_admin')) {
-            $assignedSchoolIds = \App\Models\SchoolUserRole::where('user_id', $user->id)
-                ->pluck('school_id')
-                ->toArray();
-            if (!in_array($id, $assignedSchoolIds)) {
-                return;
-            }
+        if (!in_array((int) $id, $user->accessibleSchoolIds(), true)) {
+            return;
         }
 
-        session(['active_school_id' => $id]);
+        session(['active_school_id' => (int) $id]);
         
         // Refresh page to load context-aware components
         $this->redirect(route('schools'), navigate: true);
@@ -223,6 +313,11 @@ new class extends Component {
     public function deleteSchool()
     {
         if ($this->schoolToDelete) {
+            $user = auth()->user();
+            if (!$user->isDirectOrgAdmin((int) $this->schoolToDelete)) {
+                abort(403);
+            }
+
             $school = School::findOrFail($this->schoolToDelete);
             
             // Delete logo from disk
@@ -343,8 +438,22 @@ new class extends Component {
                             </div>
                             <div class="flex flex-col gap-1">
                                 <span class="text-[9px] uppercase font-black text-gray-400 dark:text-gray-500 tracking-wider">{{ __('Owner / Creator') }}</span>
-                                <span class="text-gray-800 dark:text-gray-200 font-semibold">{{ $school->owner->name ?? 'N/A' }}</span>
+                                <span class="text-gray-800 dark:text-gray-200 font-semibold">{{ $school->owner->name ?? ($school->createdByPress ? 'Created by ' . $school->createdByPress->name . ' (Owner Invite Pending)' : 'N/A') }}</span>
                             </div>
+                            <div class="flex flex-col gap-1">
+                                <span class="text-[9px] uppercase font-black text-gray-400 dark:text-gray-500 tracking-wider">{{ __('Wallet Balance') }}</span>
+                                <span class="text-indigo-600 dark:text-indigo-400 font-mono font-black">{{ number_format($school->credits_balance) }} Credits</span>
+                            </div>
+                            @if ($school->activePrintingPresses && $school->activePrintingPresses->isNotEmpty())
+                                <div class="sm:col-span-2 flex flex-wrap items-center gap-1.5">
+                                    <span class="text-[9px] uppercase font-black text-gray-400 dark:text-gray-500 tracking-wider mr-1">{{ __('Printing Partners:') }}</span>
+                                    @foreach ($school->activePrintingPresses as $lp)
+                                        <span class="px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200/70 dark:border-amber-800/50 text-[11px] font-bold">
+                                            🖨️ {{ $lp->name }}
+                                        </span>
+                                    @endforeach
+                                </div>
+                            @endif
                             <div class="sm:col-span-2 flex flex-col gap-1">
                                 <span class="text-[9px] uppercase font-black text-gray-400 dark:text-gray-500 tracking-wider">{{ __('Address') }}</span>
                                 <span class="text-gray-700 dark:text-gray-300 font-medium leading-relaxed">{{ $school->address }}</span>
@@ -372,16 +481,23 @@ new class extends Component {
                             @endif
                         </div>
                         <div class="flex items-center gap-1.5">
-                            <button wire:click="openEditModal({{ $school->id }})" class="p-2.5 hover:bg-gray-50 dark:hover:bg-gray-900 rounded-xl text-gray-400 hover:text-indigo-600 dark:text-gray-500 dark:hover:text-indigo-400 transition-colors">
+                            @if (auth()->user()->isDirectOrgAdmin($school->id))
+                                <a href="{{ route('printing-partners') }}" wire:navigate class="px-3 py-1.5 rounded-xl bg-gray-50 hover:bg-indigo-50 dark:bg-gray-900 text-gray-600 hover:text-indigo-600 dark:text-gray-300 text-xs font-bold transition" title="Manage Printing Partners">
+                                    Partners
+                                </a>
+                            @endif
+                            <button wire:click="openEditModal({{ $school->id }})" class="p-2.5 hover:bg-gray-50 dark:hover:bg-gray-900 rounded-xl text-gray-400 hover:text-indigo-600 dark:text-gray-500 dark:hover:text-indigo-400 transition-colors" title="Edit Organization">
                                 <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/>
                                 </svg>
                             </button>
-                            <button wire:click="confirmDeletion({{ $school->id }})" class="p-2.5 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-xl text-gray-400 hover:text-red-600 dark:text-gray-500 dark:hover:text-red-400 transition-colors">
-                                <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
-                                </svg>
-                            </button>
+                            @if (auth()->user()->isDirectOrgAdmin($school->id))
+                                <button wire:click="confirmDeletion({{ $school->id }})" class="p-2.5 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-xl text-gray-400 hover:text-red-600 dark:text-gray-500 dark:hover:text-red-400 transition-colors" title="Delete Organization">
+                                    <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                                    </svg>
+                                </button>
+                            @endif
                         </div>
                     </div>
                 </div>
@@ -490,6 +606,48 @@ new class extends Component {
                             <textarea wire:model="address" id="address" rows="3" class="mt-1 block w-full border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 focus:border-indigo-500 dark:focus:border-indigo-600 focus:ring-indigo-500 dark:focus:ring-indigo-600 rounded-xl shadow-sm" required></textarea>
                             <x-input-error :messages="$errors->get('address')" class="mt-2" />
                         </div>
+
+                        @if (!$schoolId)
+                            @php
+                                $modalUser = auth()->user();
+                                $modalActivePress = $modalUser?->activePrintingPress();
+                                $modalAsPress = $modalActivePress && !$modalUser->hasRole('saas_admin') && !$modalUser->hasRole('school_admin');
+                            @endphp
+
+                            @if ($modalAsPress)
+                                <!-- Invite Organization Admin / Data Owner -->
+                                <div class="md:col-span-2 p-4 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/50 space-y-3">
+                                    <div>
+                                        <p class="text-xs font-extrabold text-indigo-900 dark:text-indigo-200">Invite Organization Admin (Data Owner)</p>
+                                        <p class="text-[11px] text-indigo-700/80 dark:text-indigo-300/80 mt-0.5">
+                                            Your press ({{ $modalActivePress->name }}) will be linked automatically. Enter the client admin's mobile or email so they receive an ownership invitation to manage billing and staff.
+                                        </p>
+                                    </div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <x-input-label for="adminInviteMobile" :value="__('Client Admin 10-Digit Mobile')" />
+                                            <x-text-input wire:model="adminInviteMobile" id="adminInviteMobile" type="tel" maxlength="10" class="mt-1 block w-full font-mono" placeholder="e.g. 9876543210" />
+                                            <x-input-error :messages="$errors->get('adminInviteMobile')" class="mt-1.5" />
+                                        </div>
+                                        <div>
+                                            <x-input-label for="adminInviteEmail" :value="__('Client Admin Email (Optional)')" />
+                                            <x-text-input wire:model="adminInviteEmail" id="adminInviteEmail" type="email" class="mt-1 block w-full" placeholder="e.g. principal@school.com" />
+                                            <x-input-error :messages="$errors->get('adminInviteEmail')" class="mt-1.5" />
+                                        </div>
+                                    </div>
+                                </div>
+                            @else
+                                <!-- Optional Printing Press Partner Code -->
+                                <div class="md:col-span-2 p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/50">
+                                    <x-input-label for="partnerPressCode" :value="__('Printing Press Partner Code (Optional)')" />
+                                    <x-text-input wire:model="partnerPressCode" id="partnerPressCode" type="text" class="mt-1 block w-full font-mono uppercase" placeholder="e.g. PRS-7K2Q" />
+                                    <p class="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
+                                        If a printing press invited you, enter their code to authorize them to prepare and export your cards. You can revoke access anytime from Printing Partners.
+                                    </p>
+                                    <x-input-error :messages="$errors->get('partnerPressCode')" class="mt-1.5" />
+                                </div>
+                            @endif
+                        @endif
 
                         <!-- Logo Upload -->
                         <div class="md:col-span-2">

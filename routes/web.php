@@ -71,14 +71,9 @@ Route::get('press/profile', function () {
 
 Route::get('billing', function () {
     $user = auth()->user();
-    $activeSchoolId = session('active_school_id');
-    $isSaasAdmin = $user->hasRole('saas_admin');
-    $isSchoolAdmin = $activeSchoolId && \App\Models\SchoolUserRole::where('user_id', $user->id)
-        ->where('school_id', $activeSchoolId)
-        ->whereHas('role', function($q) { $q->where('slug', 'school_admin'); })
-        ->exists();
+    $activeSchoolId = (int) session('active_school_id', 0);
 
-    if (!$isSaasAdmin && !$isSchoolAdmin) {
+    if (! $user->hasRole('saas_admin') && ! $user->isDirectOrgAdmin($activeSchoolId)) {
         abort(403);
     }
     return view('billing');
@@ -86,18 +81,16 @@ Route::get('billing', function () {
 
 Route::get('schools', function () {
     $user = auth()->user();
-    $activeSchoolId = session('active_school_id');
-    
-    $isSaasAdmin = $user->hasRole('saas_admin');
-    
-    $isSchoolAdmin = $activeSchoolId && \App\Models\SchoolUserRole::where('user_id', $user->id)
-        ->where('school_id', $activeSchoolId)
-        ->whereHas('role', function($q) { $q->where('slug', 'school_admin'); })
-        ->exists();
+    $activeSchoolId = (int) session('active_school_id', 0);
 
-    $hasAccess = $isSaasAdmin || $isSchoolAdmin || (!$activeSchoolId && $user->hasRole('school_admin'));
+    $hasAccess = $user->hasRole('saas_admin')
+        || $user->hasRole('school_admin')
+        || $user->hasRole('printing_press')
+        || $user->activePrintingPress() !== null
+        || $user->canManageOrgOperations($activeSchoolId)
+        || ! empty($user->accessibleSchoolIds());
 
-    if (!$hasAccess) {
+    if (! $hasAccess) {
         abort(403);
     }
     return view('schools');
@@ -105,27 +98,29 @@ Route::get('schools', function () {
 
 Route::get('user-roles', function () {
     $user = auth()->user();
-    $activeSchoolId = session('active_school_id');
-    $isSchoolAdmin = $activeSchoolId && \App\Models\SchoolUserRole::where('user_id', $user->id)
-        ->where('school_id', $activeSchoolId)
-        ->whereHas('role', function($q) { $q->where('slug', 'school_admin'); })
-        ->exists();
+    $activeSchoolId = (int) session('active_school_id', 0);
 
-    if (!$user->hasRole('saas_admin') && !$isSchoolAdmin) {
+    if (! $user->isDirectOrgAdmin($activeSchoolId)) {
         abort(403);
     }
     return view('user-roles');
 })->middleware(['auth'])->name('user-roles');
 
+Route::get('printing-partners', function () {
+    $user = auth()->user();
+    $activeSchoolId = (int) session('active_school_id', 0);
+
+    if (! $user->isDirectOrgAdmin($activeSchoolId)) {
+        abort(403);
+    }
+    return view('printing-partners');
+})->middleware(['auth'])->name('printing-partners');
+
 Route::get('templates', function () {
     $user = auth()->user();
-    $activeSchoolId = session('active_school_id');
-    $isSchoolAdmin = $activeSchoolId && \App\Models\SchoolUserRole::where('user_id', $user->id)
-        ->where('school_id', $activeSchoolId)
-        ->whereHas('role', function($q) { $q->where('slug', 'school_admin'); })
-        ->exists();
+    $activeSchoolId = (int) session('active_school_id', 0);
 
-    if (!$user->hasRole('saas_admin') && !$isSchoolAdmin) {
+    if (! $user->hasRole('saas_admin') && ! $user->canManageOrgOperations($activeSchoolId)) {
         abort(403);
     }
     return view('templates');
@@ -133,13 +128,9 @@ Route::get('templates', function () {
 
 Route::get('templates/{template}/edit', function ($template) {
     $user = auth()->user();
-    $activeSchoolId = session('active_school_id');
-    $isSchoolAdmin = $activeSchoolId && \App\Models\SchoolUserRole::where('user_id', $user->id)
-        ->where('school_id', $activeSchoolId)
-        ->whereHas('role', function($q) { $q->where('slug', 'school_admin'); })
-        ->exists();
+    $activeSchoolId = (int) session('active_school_id', 0);
 
-    if (!$user->hasRole('saas_admin') && !$isSchoolAdmin) {
+    if (! $user->hasRole('saas_admin') && ! $user->canManageOrgOperations($activeSchoolId)) {
         abort(403);
     }
     return view('template-editor', ['templateId' => $template]);
@@ -147,13 +138,9 @@ Route::get('templates/{template}/edit', function ($template) {
 
 Route::get('campaigns', function () {
     $user = auth()->user();
-    $activeSchoolId = session('active_school_id');
-    $isSchoolAdmin = $activeSchoolId && \App\Models\SchoolUserRole::where('user_id', $user->id)
-        ->where('school_id', $activeSchoolId)
-        ->whereHas('role', function($q) { $q->where('slug', 'school_admin'); })
-        ->exists();
+    $activeSchoolId = (int) session('active_school_id', 0);
 
-    if (!$user->hasRole('saas_admin') && !$isSchoolAdmin) {
+    if (! $user->canManageOrgOperations($activeSchoolId)) {
         abort(403);
     }
     return view('campaigns');
@@ -161,13 +148,9 @@ Route::get('campaigns', function () {
 
 Route::get('parent-access', function () {
     $user = auth()->user();
-    $activeSchoolId = session('active_school_id');
-    $isSchoolAdmin = $activeSchoolId && \App\Models\SchoolUserRole::where('user_id', $user->id)
-        ->where('school_id', $activeSchoolId)
-        ->whereHas('role', function($q) { $q->where('slug', 'school_admin'); })
-        ->exists();
+    $activeSchoolId = (int) session('active_school_id', 0);
 
-    if (!$user->hasRole('saas_admin') && !$isSchoolAdmin) {
+    if (! $user->canManageOrgOperations($activeSchoolId)) {
         abort(403);
     }
     return view('parent-access');
@@ -175,13 +158,9 @@ Route::get('parent-access', function () {
 
 Route::get('grades-divisions', function () {
     $user = auth()->user();
-    $activeSchoolId = session('active_school_id');
-    $hasAccess = $activeSchoolId && \App\Models\SchoolUserRole::where('user_id', $user->id)
-        ->where('school_id', $activeSchoolId)
-        ->whereHas('role', function($q) { $q->where('slug', 'school_admin'); })
-        ->exists();
+    $activeSchoolId = (int) session('active_school_id', 0);
 
-    if (!$user->hasRole('saas_admin') && !$hasAccess) {
+    if (! $user->canManageOrgOperations($activeSchoolId)) {
         abort(403);
     }
     return view('grades-divisions');
@@ -189,13 +168,9 @@ Route::get('grades-divisions', function () {
 
 Route::get('students', function () {
     $user = auth()->user();
-    $activeSchoolId = session('active_school_id');
-    $hasAccess = $activeSchoolId && \App\Models\SchoolUserRole::where('user_id', $user->id)
-        ->where('school_id', $activeSchoolId)
-        ->whereHas('role', function($q) { $q->whereIn('slug', ['school_admin', 'teacher']); })
-        ->exists();
+    $activeSchoolId = (int) session('active_school_id', 0);
 
-    if (!$user->hasRole('saas_admin') && !$hasAccess) {
+    if (! $user->canAccessOrgMembersOrExports($activeSchoolId)) {
         abort(403);
     }
     return view('students');
@@ -203,13 +178,9 @@ Route::get('students', function () {
 
 Route::get('exports', function () {
     $user = auth()->user();
-    $activeSchoolId = session('active_school_id');
-    $hasAccess = $activeSchoolId && \App\Models\SchoolUserRole::where('user_id', $user->id)
-        ->where('school_id', $activeSchoolId)
-        ->whereHas('role', function($q) { $q->whereIn('slug', ['school_admin', 'teacher']); })
-        ->exists();
+    $activeSchoolId = (int) session('active_school_id', 0);
 
-    if (!$user->hasRole('saas_admin') && !$hasAccess) {
+    if (! $user->canAccessOrgMembersOrExports($activeSchoolId)) {
         abort(403);
     }
     return view('exports');
