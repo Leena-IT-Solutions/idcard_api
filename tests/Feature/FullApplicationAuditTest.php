@@ -161,7 +161,7 @@ class FullApplicationAuditTest extends TestCase
         $this->get('/credits')->assertOk();
         $this->get('/users')->assertOk();
         $this->get('/settings')->assertOk();
-        $this->getJson('/git-info')->assertOk()->assertJsonPath('success', true);
+        $this->get('/update-system')->assertNotFound();
 
         // User Manager: create, edit (verify 'User updated successfully.' flash), and delete guard
         $managedUser = User::factory()->create([
