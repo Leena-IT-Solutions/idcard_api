@@ -282,7 +282,7 @@ new class extends Component {
                 <div class="space-y-4 flex-1">
                     <div class="flex flex-wrap items-center gap-2.5">
                         <span class="px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[11px] font-black uppercase tracking-wider">
-                            Free Printing Press Partner
+                            Printing Press Partner
                         </span>
                         @if($press->isVerified())
                             <span class="px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30 text-[11px] font-black uppercase tracking-wider">
