@@ -244,6 +244,27 @@ class User extends Authenticatable
         return $link?->press;
     }
 
+    /**
+     * Returns the PrintingPress when the user is acting on the organization via a press link
+     * (and is not a direct member/admin of that organization).
+     */
+    public function actingPressForOrg(?int $schoolId): ?PrintingPress
+    {
+        if (! $schoolId) {
+            return null;
+        }
+
+        $hasDirectOrgMembership = SchoolUserRole::where('user_id', $this->id)
+            ->where('school_id', $schoolId)
+            ->exists();
+
+        if ($hasDirectOrgMembership) {
+            return null;
+        }
+
+        return $this->activeManagingPressForOrg($schoolId);
+    }
+
     public function canManageOrgOperations(?int $schoolId): bool
     {
         if (! $schoolId) {

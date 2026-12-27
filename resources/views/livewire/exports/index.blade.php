@@ -138,11 +138,16 @@ new class extends Component {
     {
         $user = auth()->user();
         if (!$this->schoolId) {
-            session()->flash('error', 'No active school selected.');
+            session()->flash('error', 'No active organization selected.');
             return;
         }
 
+        if (!$user || !$user->canAccessOrgMembersOrExports((int) $this->schoolId)) {
+            abort(403);
+        }
+
         $school = School::findOrFail($this->schoolId);
+        $actingPress = $user->actingPressForOrg((int) $this->schoolId);
 
         // Resolve target students
         $query = CampaignStudent::whereHas('campaign', fn($q) => $q->where('school_id', $this->schoolId));
@@ -173,9 +178,13 @@ new class extends Component {
 
         $neededCredits = count($targetStudentIds);
 
-        // Verify credit balance (1 Credit = 1 Student ID Card)
+        // Verify credit balance (1 Credit = 1 Card, always deducted from Organization Wallet)
         if (!$school->hasCredits($neededCredits)) {
-            session()->flash('error', "Insufficient wallet balance. This export requires {$neededCredits} credits, but your current balance is {$school->credits_balance} credits. Please recharge your wallet.");
+            if ($actingPress) {
+                session()->flash('error', "Insufficient organization wallet balance. This export requires {$neededCredits} credits, but {$school->name} currently has {$school->credits_balance} credits. Please ask the organization administrator to recharge their wallet.");
+            } else {
+                session()->flash('error', "Insufficient wallet balance. This export requires {$neededCredits} credits, but your current balance is {$school->credits_balance} credits. Please recharge your wallet.");
+            }
             return;
         }
 
@@ -203,6 +212,7 @@ new class extends Component {
         $export = Export::create([
             'user_id' => $user->id,
             'school_id' => $this->schoolId,
+            'printing_press_id' => $actingPress?->id,
             'type' => $this->exportType,
             'status' => 'pending',
             'params' => $params,
@@ -228,9 +238,22 @@ new class extends Component {
 
     public function deleteExport($exportId)
     {
-        $export = Export::where('school_id', $this->schoolId)
-            ->where('user_id', auth()->id())
-            ->findOrFail($exportId);
+        $user = auth()->user();
+        if (!$this->schoolId || !$user || !$user->canAccessOrgMembersOrExports((int) $this->schoolId)) {
+            abort(403);
+        }
+
+        $query = Export::where('school_id', $this->schoolId);
+        if (!$user->isDirectOrgAdmin((int) $this->schoolId)) {
+            $actingPress = $user->actingPressForOrg((int) $this->schoolId);
+            if ($actingPress) {
+                $query->where(fn ($q) => $q->where('user_id', $user->id)->orWhere('printing_press_id', $actingPress->id));
+            } else {
+                $query->where('user_id', $user->id);
+            }
+        }
+
+        $export = $query->findOrFail($exportId);
 
         if ($export->file_path && \Storage::disk('private')->exists($export->file_path)) {
             \Storage::disk('private')->delete($export->file_path);
@@ -251,9 +274,22 @@ new class extends Component {
 
     public function clearAllExports()
     {
-        $exports = Export::where('school_id', $this->schoolId)
-            ->where('user_id', auth()->id())
-            ->get();
+        $user = auth()->user();
+        if (!$this->schoolId || !$user || !$user->canAccessOrgMembersOrExports((int) $this->schoolId)) {
+            abort(403);
+        }
+
+        $query = Export::where('school_id', $this->schoolId);
+        if (!$user->isDirectOrgAdmin((int) $this->schoolId)) {
+            $actingPress = $user->actingPressForOrg((int) $this->schoolId);
+            if ($actingPress) {
+                $query->where(fn ($q) => $q->where('user_id', $user->id)->orWhere('printing_press_id', $actingPress->id));
+            } else {
+                $query->where('user_id', $user->id);
+            }
+        }
+
+        $exports = $query->get();
 
         foreach ($exports as $exp) {
             if ($exp->file_path && \Storage::disk('private')->exists($exp->file_path)) {
@@ -369,11 +405,18 @@ new class extends Component {
 
         $effectiveTargetCount = (!empty($this->preSelectedStudentIds) || !$this->exportOnlyVerified) ? $totalCount : $verifiedCount;
 
-        $userExports = $this->schoolId ? Export::where('school_id', $this->schoolId)
-            ->where('user_id', auth()->id())
-            ->orderBy('id', 'desc')
-            ->take(15)
-            ->get() : collect();
+        $currentUser = auth()->user();
+        $exportsQuery = $this->schoolId
+            ? Export::with(['printingPress', 'user'])->where('school_id', $this->schoolId)
+            : null;
+
+        if ($exportsQuery && $currentUser && !$currentUser->canManageOrgOperations((int) $this->schoolId)) {
+            $exportsQuery->where('user_id', $currentUser->id);
+        }
+
+        $userExports = $exportsQuery
+            ? $exportsQuery->orderBy('id', 'desc')->take(20)->get()
+            : collect();
 
         $hasActiveExport = $userExports->contains(fn($e) => in_array($e->status, ['pending', 'processing']));
 
@@ -1190,11 +1233,17 @@ new class extends Component {
                                 <span>Insufficient Wallet Balance</span>
                             </div>
                             <p class="text-[11px]">
-                                You need {{ $effectiveTargetCount - ($activeSchool->credits_balance ?? 0) }} more credits to start this export.
+                                {{ $activeSchool->name ?? 'This organization' }} needs {{ $effectiveTargetCount - ($activeSchool->credits_balance ?? 0) }} more credits in its wallet to start this export.
                             </p>
-                            <a href="{{ route('billing') }}" wire:navigate class="block w-full text-center py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold uppercase tracking-wider text-[11px] transition shadow">
-                                Recharge Credits Now →
-                            </a>
+                            @if (auth()->user()?->isDirectOrgAdmin($schoolId))
+                                <a href="{{ route('billing') }}" wire:navigate class="block w-full text-center py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl font-bold uppercase tracking-wider text-[11px] transition shadow">
+                                    Recharge Credits Now →
+                                </a>
+                            @else
+                                <div class="p-2.5 rounded-xl bg-white/80 dark:bg-gray-900/70 border border-rose-200 dark:border-rose-800 text-[11px] font-semibold text-rose-700 dark:text-rose-300 text-center">
+                                    Please ask the organization admin to recharge their credits wallet.
+                                </div>
+                            @endif
                         </div>
                     @else
                         <button wire:click="triggerExport" wire:loading.attr="disabled" wire:target="triggerExport" type="button" class="w-full py-4 bg-gradient-to-r from-indigo-600 to-indigo-800 hover:from-indigo-700 hover:to-indigo-900 text-white rounded-2xl font-black text-sm uppercase tracking-wider shadow-lg shadow-indigo-500/25 transition-all transform hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2">
@@ -1262,8 +1311,13 @@ new class extends Component {
                                 @endif
                             </div>
                             <div>
-                                <span class="font-extrabold text-gray-900 dark:text-gray-100 uppercase text-xs flex items-center gap-2">
+                                <span class="font-extrabold text-gray-900 dark:text-gray-100 uppercase text-xs flex flex-wrap items-center gap-2">
                                     {{ str_replace('_', ' ', $exp->type) }}
+                                    @if ($exp->printingPress)
+                                        <span class="px-2 py-0.5 bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 rounded-md text-[10px] font-bold normal-case">
+                                            🖨️ Exported by {{ $exp->printingPress->name }}
+                                        </span>
+                                    @endif
                                     @if (is_array($exp->params) && !empty($exp->params['mirror_print']))
                                         <span class="px-1.5 py-0.5 bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-400 rounded text-[9px] font-black">MIRRORED</span>
                                     @endif

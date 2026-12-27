@@ -1208,9 +1208,12 @@ class SchoolAdminController extends Controller
             'color_palette' => $request->color_palette ?? 'rgb',
         ];
 
+        $actingPress = $user->actingPressForOrg((int) $schoolId);
+
         $export = \App\Models\Export::create([
             'user_id' => $user->id,
             'school_id' => $schoolId,
+            'printing_press_id' => $actingPress?->id,
             'type' => $request->type,
             'status' => 'pending',
             'params' => $params,
@@ -1261,12 +1264,18 @@ class SchoolAdminController extends Controller
     {
         $request->validate(['school_id' => 'required|exists:schools,id']);
         $user = auth()->user();
+        $schoolId = (int) $request->school_id;
 
-        $exports = \App\Models\Export::where('school_id', $request->school_id)
-            ->where('user_id', $user->id)
-            ->orderBy('id', 'desc')
-            ->limit(20)
-            ->get();
+        if (! $user->canAccessOrgMembersOrExports($schoolId)) {
+            abort(403, 'Unauthorized access to export records.');
+        }
+
+        $query = \App\Models\Export::with('printingPress')->where('school_id', $schoolId);
+        if (! $user->canManageOrgOperations($schoolId)) {
+            $query->where('user_id', $user->id);
+        }
+
+        $exports = $query->orderBy('id', 'desc')->limit(20)->get();
 
         return response()->json([
             'success' => true,
@@ -1306,6 +1315,10 @@ class SchoolAdminController extends Controller
     public function downloadExport(\App\Models\Export $export)
     {
         $user = auth()->user();
+
+        if (! $user->canAccessOrgMembersOrExports((int) $export->school_id)) {
+            abort(403, 'Unauthorized access to export file.');
+        }
 
         if ($export->user_id !== $user->id) {
             $permitted = $this->getPermittedScopes($export->school_id);

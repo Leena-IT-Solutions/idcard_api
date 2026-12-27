@@ -215,6 +215,13 @@ class School extends Model
         $this->update(['credits_balance' => $newBalance]);
         $this->refresh();
 
+        if ($reference instanceof Export && $reference->printing_press_id) {
+            $pressName = $reference->printingPress?->name;
+            if ($pressName && ! str_contains($description, $pressName)) {
+                $description .= " • Exported by {$pressName}";
+            }
+        }
+
         return CreditTransaction::create([
             'school_id' => $this->id,
             'type' => 'export_deduction',
