@@ -16,6 +16,7 @@ new class extends Component {
     public $schools = [];
     public $schoolId = null;
     public $name = '';
+    public $type = 'school';
     public $logo = null;
     public $currentLogoPath = null;
     public $address = '';
@@ -88,6 +89,7 @@ new class extends Component {
             'schoolId', 'name', 'logo', 'currentLogoPath', 'address', 
             'contact_number', 'email', 'website', 'school_code', 'principal_name'
         ]);
+        $this->type = School::TYPE_SCHOOL;
         $this->isModalOpen = true;
     }
 
@@ -106,6 +108,7 @@ new class extends Component {
         
         $this->schoolId = $school->id;
         $this->name = $school->name;
+        $this->type = $school->type ?: School::TYPE_SCHOOL;
         $this->currentLogoPath = $school->logo_path;
         $this->address = $school->address;
         $this->contact_number = $school->contact_number;
@@ -122,6 +125,7 @@ new class extends Component {
     {
         $validated = $this->validate([
             'name' => 'required|string|max:255',
+            'type' => ['required', Rule::in(array_keys(School::TYPES))],
             'logo' => 'nullable|image|max:2048', // 2MB max logo
             'address' => 'required|string',
             'contact_number' => 'required|string|max:50',
@@ -148,6 +152,7 @@ new class extends Component {
             ['id' => $this->schoolId],
             [
                 'name' => $this->name,
+                'type' => $this->type,
                 'logo_path' => $logoPath,
                 'address' => $this->address,
                 'contact_number' => $this->contact_number,
@@ -253,9 +258,9 @@ new class extends Component {
                 </svg>
             </div>
             <div>
-                <h3 class="text-xl font-extrabold text-gray-900 dark:text-gray-100">{{ __('School Profiles') }}</h3>
+                <h3 class="text-xl font-extrabold text-gray-900 dark:text-gray-100">{{ __('Organizations') }}</h3>
                 <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    {{ __('Manage school institutes, addresses, logos, and global contexts') }}
+                    {{ __('Manage schools, colleges, companies, logos, and active workspace contexts') }}
                 </p>
             </div>
         </div>
@@ -264,7 +269,7 @@ new class extends Component {
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/>
                 </svg>
-                <span>{{ __('Add School') }}</span>
+                <span>{{ __('Add Organization') }}</span>
             </button>
         </div>
     </div>
@@ -276,7 +281,7 @@ new class extends Component {
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
             </svg>
         </span>
-        <input type="text" wire:model.live.debounce.150ms="search" placeholder="Search schools by name, code or address..." class="w-full pl-10 pr-4 py-3 bg-white dark:bg-gray-800 border-gray-100 dark:border-gray-700 rounded-2xl dark:text-gray-300 focus:border-indigo-500 dark:focus:border-indigo-600 focus:ring-indigo-500 dark:focus:ring-indigo-600 shadow-md shadow-gray-200/20 dark:shadow-none" />
+        <input type="text" wire:model.live.debounce.150ms="search" placeholder="Search organizations by name, code or address..." class="w-full pl-10 pr-4 py-3 bg-white dark:bg-gray-800 border-gray-100 dark:border-gray-700 rounded-2xl dark:text-gray-300 focus:border-indigo-500 dark:focus:border-indigo-600 focus:ring-indigo-500 dark:focus:ring-indigo-600 shadow-md shadow-gray-200/20 dark:shadow-none" />
     </div>
 
     <!-- Listings Grid of School Cards -->
@@ -299,9 +304,14 @@ new class extends Component {
                 <div class="flex-1 flex flex-col justify-between space-y-4">
                     <div class="space-y-2">
                         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                            <h4 class="font-extrabold text-gray-900 dark:text-gray-100 text-2xl leading-tight">
-                                {{ $school->name }}
-                            </h4>
+                            <div class="flex flex-wrap items-center gap-2.5">
+                                <h4 class="font-extrabold text-gray-900 dark:text-gray-100 text-2xl leading-tight">
+                                    {{ $school->name }}
+                                </h4>
+                                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider {{ ($school->type ?? 'school') === 'company' ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/50' : (($school->type ?? 'school') === 'college' ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200/60 dark:border-purple-800/50' : 'bg-teal-50 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300 border border-teal-200/60 dark:border-teal-800/50') }}">
+                                    {{ \App\Models\School::TYPES[$school->type ?? 'school'] ?? 'School' }}
+                                </span>
+                            </div>
                             @if ($school->school_code)
                                 <span class="px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-400 border border-indigo-100/50 dark:border-indigo-900/30 shadow-sm shrink-0 self-start sm:self-auto">
                                     {{ __('Code:') }} {{ $school->school_code }}
@@ -328,7 +338,7 @@ new class extends Component {
                                 @endif
                             </div>
                             <div class="flex flex-col gap-1">
-                                <span class="text-[9px] uppercase font-black text-gray-400 dark:text-gray-500 tracking-wider">{{ __('Principal') }}</span>
+                                <span class="text-[9px] uppercase font-black text-gray-400 dark:text-gray-500 tracking-wider">{{ $school->label('head_title') }}</span>
                                 <span class="text-gray-800 dark:text-gray-200 font-semibold">{{ $school->principal_name ?? 'N/A' }}</span>
                             </div>
                             <div class="flex flex-col gap-1">
@@ -402,10 +412,13 @@ new class extends Component {
 
             <!-- Modal Container -->
             <div class="bg-white dark:bg-gray-800 rounded-3xl overflow-hidden shadow-xl transform transition-all w-full max-w-2xl z-50 border border-gray-100 dark:border-gray-700">
+                @php
+                    $formLabels = \App\Models\School::labelsForType($type);
+                @endphp
                 <form wire:submit="saveSchool" class="p-6 sm:p-8 space-y-6">
                     <div class="flex items-center justify-between pb-4 border-b border-gray-100 dark:border-gray-700">
                         <h3 class="text-base font-bold text-gray-900 dark:text-gray-100">
-                            {{ $schoolId ? __('Edit School') : __('Add New School') }}
+                            {{ $schoolId ? __('Edit Organization') : __('Add New Organization') }}
                         </h3>
                         <button type="button" wire:click="$set('isModalOpen', false)" class="text-gray-400 hover:text-gray-500">
                             <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -415,24 +428,38 @@ new class extends Component {
                     </div>
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
-                        <!-- School Name -->
+                        <!-- Organization Type -->
                         <div class="md:col-span-2">
-                            <x-input-label for="name" :value="__('School Name')" />
-                            <x-text-input wire:model="name" id="name" type="text" class="mt-1 block w-full" required placeholder="e.g. Info Leena International School" />
+                            <x-input-label :value="__('Organization Type')" />
+                            <div class="mt-1.5 grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                @foreach(\App\Models\School::TYPES as $typeKey => $typeLabel)
+                                    <label class="cursor-pointer rounded-xl border px-3 py-2.5 text-center text-xs font-bold transition {{ $type === $typeKey ? 'border-indigo-600 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 shadow-xs' : 'border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-900' }}">
+                                        <input type="radio" wire:model.live="type" value="{{ $typeKey }}" class="sr-only" />
+                                        <span>{{ $typeLabel }}</span>
+                                    </label>
+                                @endforeach
+                            </div>
+                            <x-input-error :messages="$errors->get('type')" class="mt-2" />
+                        </div>
+
+                        <!-- Organization Name -->
+                        <div class="md:col-span-2">
+                            <x-input-label for="name" :value="$formLabels['org'] . ' Name'" />
+                            <x-text-input wire:model="name" id="name" type="text" class="mt-1 block w-full" required placeholder="{{ $type === 'company' ? 'e.g. InfoLeena Technologies Pvt. Ltd.' : 'e.g. Info Leena International School' }}" />
                             <x-input-error :messages="$errors->get('name')" class="mt-2" />
                         </div>
 
-                        <!-- School Code -->
+                        <!-- Code -->
                         <div>
-                            <x-input-label for="school_code" :value="__('School Registration Code')" />
-                            <x-text-input wire:model="school_code" id="school_code" type="text" class="mt-1 block w-full" placeholder="e.g. SCH123" />
+                            <x-input-label for="school_code" :value="$formLabels['code_label']" />
+                            <x-text-input wire:model="school_code" id="school_code" type="text" class="mt-1 block w-full" placeholder="{{ $type === 'company' ? 'e.g. CORP-101' : 'e.g. SCH123' }}" />
                             <x-input-error :messages="$errors->get('school_code')" class="mt-2" />
                         </div>
 
-                        <!-- Principal Name -->
+                        <!-- Head / Principal Name -->
                         <div>
-                            <x-input-label for="principal_name" :value="__('Principal Name')" />
-                            <x-text-input wire:model="principal_name" id="principal_name" type="text" class="mt-1 block w-full" placeholder="e.g. Dr. John Doe" />
+                            <x-input-label for="principal_name" :value="$formLabels['head_title']" />
+                            <x-text-input wire:model="principal_name" id="principal_name" type="text" class="mt-1 block w-full" placeholder="e.g. Rajesh Deshmukh" />
                             <x-input-error :messages="$errors->get('principal_name')" class="mt-2" />
                         </div>
 

@@ -1345,6 +1345,7 @@ new class extends Component
 @php
     $studentsList = $this->loadStudents();
     $studentCounts = $this->getStudentCounts();
+    $orgLabels = \App\Support\OrgLabels::current();
 @endphp
 
 <div class="space-y-6">
@@ -1378,11 +1379,11 @@ new class extends Component
                 </svg>
             </div>
             <div>
-                <h3 class="text-lg font-bold text-gray-900 dark:text-gray-100">{{ __('Students Directory') }}</h3>
+                <h3 class="text-lg font-bold text-gray-900 dark:text-gray-100">{{ $orgLabels['members'] }} {{ __('Directory') }}</h3>
                 <div class="text-xs text-gray-500 dark:text-gray-400 mt-1 flex flex-wrap items-center gap-2 sm:gap-3">
                     <span class="inline-flex items-center gap-1.5 text-gray-600 dark:text-gray-300 font-medium whitespace-nowrap">
                         <span class="w-2 h-2 rounded-full bg-indigo-500 shrink-0"></span>
-                        <strong class="font-bold text-gray-900 dark:text-gray-100">{{ $studentCounts['total'] }}</strong> {{ __('Total Students') }}
+                        <strong class="font-bold text-gray-900 dark:text-gray-100">{{ $studentCounts['total'] }}</strong> Total {{ $orgLabels['members'] }}
                     </span>
                     @if ($studentCounts['is_filtered'])
                         <span class="text-gray-300 dark:text-gray-600 select-none">•</span>
@@ -1453,7 +1454,7 @@ new class extends Component
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/>
                 </svg>
-                <span>{{ __('Add Student') }}</span>
+                <span>Add {{ $orgLabels['member'] }}</span>
             </button>
         </div>
     </div>
@@ -1462,14 +1463,14 @@ new class extends Component
     <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-3 sm:gap-4 bg-white dark:bg-gray-800 p-5 rounded-3xl border border-gray-200 dark:border-gray-700 shadow-xl shadow-gray-200/50 dark:shadow-none">
         <!-- Search Input -->
         <div>
-            <label class="text-[9px] uppercase font-bold text-gray-500 dark:text-gray-400 tracking-wider block mb-1.5">{{ __('Search Student') }}</label>
+            <label class="text-[9px] uppercase font-bold text-gray-500 dark:text-gray-400 tracking-wider block mb-1.5">Search {{ $orgLabels['member'] }}</label>
             <div class="relative">
                 <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                     <svg class="h-4 w-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                     </svg>
                 </div>
-                <input type="text" wire:model.live.debounce.300ms="search" placeholder="{{ __('Name, Roll, Mobile...') }}" class="w-full pl-9 pr-8 border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 rounded-xl text-xs focus:ring-indigo-500 focus:border-indigo-500 placeholder-gray-400 dark:placeholder-gray-500" />
+                <input type="text" wire:model.live.debounce.300ms="search" placeholder="Name, {{ $orgLabels['id_number'] }}, Mobile..." class="w-full pl-9 pr-8 border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 rounded-xl text-xs focus:ring-indigo-500 focus:border-indigo-500 placeholder-gray-400 dark:placeholder-gray-500" />
                 @if(!empty($search))
                     <button type="button" wire:click="$set('search', '')" class="absolute inset-y-0 right-0 pr-2.5 flex items-center text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1493,9 +1494,9 @@ new class extends Component
 
         <!-- Grade Filter -->
         <div>
-            <label class="text-[9px] uppercase font-bold text-gray-500 dark:text-gray-400 tracking-wider block mb-1.5">{{ __('Standard / Class') }}</label>
+            <label class="text-[9px] uppercase font-bold text-gray-500 dark:text-gray-400 tracking-wider block mb-1.5">{{ $orgLabels['grade'] }}</label>
             <select wire:model.live="filterGrade" class="w-full border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 rounded-xl text-xs focus:ring-indigo-500 focus:border-indigo-500">
-                <option value="">{{ __('All Standards') }}</option>
+                <option value="">All {{ $orgLabels['grades'] }}</option>
                 @php
                     $scopes = $this->getPermittedScopes();
                     $gradesQuery = \App\Models\Grade::where('school_id', session('active_school_id'))->orderBy('name', 'asc');
@@ -1512,9 +1513,9 @@ new class extends Component
 
         <!-- Division Filter -->
         <div>
-            <label class="text-[9px] uppercase font-bold text-gray-500 dark:text-gray-400 tracking-wider block mb-1.5">{{ __('Division') }}</label>
+            <label class="text-[9px] uppercase font-bold text-gray-500 dark:text-gray-400 tracking-wider block mb-1.5">{{ $orgLabels['division'] }}</label>
             <select wire:model.live="filterDivision" class="w-full border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 rounded-xl text-xs focus:ring-indigo-500 focus:border-indigo-500">
-                <option value="">{{ __('All Divisions') }}</option>
+                <option value="">All {{ $orgLabels['divisions'] }}</option>
                 @if ($filterGrade)
                     @php
                         $divsQuery = \App\Models\Division::where('grade_id', $filterGrade)->orderBy('name', 'asc');
@@ -1830,7 +1831,7 @@ new class extends Component
                                 </div>
                                 @if ($student->roll_no)
                                     <span class="px-3 py-1 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 rounded-xl text-xs font-bold">
-                                        Roll No: {{ $student->roll_no }}
+                                        {{ $orgLabels['id_number'] }}: {{ $student->roll_no }}
                                     </span>
                                 @endif
                             </div>
@@ -1982,7 +1983,7 @@ new class extends Component
                     <div class="flex items-center justify-between p-6 border-b border-gray-100 dark:border-gray-700 shrink-0">
                         <div>
                             <h3 class="text-lg font-black text-gray-900 dark:text-gray-100">
-                                {{ $studentId ? __('Edit Student Record') : __('Add New Student') }}
+                                {{ $studentId ? 'Edit ' . $orgLabels['member'] . ' Record' : 'Add New ' . $orgLabels['member'] }}
                             </h3>
                             <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Complete the 4-part student profile setup</p>
                         </div>
@@ -2217,9 +2218,9 @@ new class extends Component
                                     </div>
 
                                     <div>
-                                        <x-input-label for="gradeId" :value="__('Standard / Class')" />
+                                        <x-input-label for="gradeId" :value="$orgLabels['grade']" />
                                         <select wire:model.live="gradeId" id="gradeId" class="mt-1 block w-full border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 focus:border-indigo-500 rounded-xl shadow-sm" required>
-                                            <option value="">Select Standard</option>
+                                            <option value="">Select {{ $orgLabels['grade'] }}</option>
                                             @php
                                                 $scopes = $this->getPermittedScopes();
                                                 $gradesQuery = \App\Models\Grade::where('school_id', session('active_school_id'))->orderBy('name', 'asc');
@@ -2236,9 +2237,9 @@ new class extends Component
                                     </div>
 
                                     <div>
-                                        <x-input-label for="divisionId" :value="__('Division / Section')" />
+                                        <x-input-label for="divisionId" :value="$orgLabels['division']" />
                                         <select wire:model="divisionId" id="divisionId" class="mt-1 block w-full border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 focus:border-indigo-500 rounded-xl shadow-sm" required>
-                                            <option value="">Select Division</option>
+                                            <option value="">Select {{ $orgLabels['division'] }}</option>
                                             @php
                                                 if ($gradeId) {
                                                     $divsQuery = \App\Models\Division::where('grade_id', $gradeId);
@@ -2258,8 +2259,8 @@ new class extends Component
                                     </div>
 
                                     <div>
-                                        <x-input-label for="roll_no" :value="__('Roll No')" />
-                                        <x-text-input wire:model="roll_no" id="roll_no" type="text" class="mt-1 block w-full" placeholder="e.g. 101" />
+                                        <x-input-label for="roll_no" :value="$orgLabels['id_number']" />
+                                        <x-text-input wire:model="roll_no" id="roll_no" type="text" class="mt-1 block w-full" placeholder="{{ $orgLabels['id_number'] === 'Employee ID' ? 'e.g. EMP-101' : 'e.g. 101' }}" />
                                         <x-input-error :messages="$errors->get('roll_no')" class="mt-2" />
                                     </div>
 

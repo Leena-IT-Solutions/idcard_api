@@ -70,6 +70,7 @@ new class extends Component
                         ->whereHas('role', function($q) { $q->where('slug', 'teacher'); })
                         ->exists();
 
+                    $orgLabels = \App\Support\OrgLabels::current();
                     $isDashboard = request()->routeIs('dashboard');
                 @endphp
 
@@ -163,11 +164,11 @@ new class extends Component
                 @endif
 
                 @if($isSaasAdmin || $isSchoolAdmin || $isTeacher)
-                    <!-- School Management Divider & Header -->
+                    <!-- Organization Management Divider & Header -->
                     <div class="pt-3 pb-1 px-3">
                         <div class="border-t border-gray-200 dark:border-gray-800 mb-2"></div>
                         <p class="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 dark:text-gray-500">
-                            {{ __('School Workspace') }}
+                            {{ __('Organization Workspace') }}
                         </p>
                     </div>
                 @endif
@@ -180,7 +181,7 @@ new class extends Component
                         <svg class="h-5 w-5 transition-colors duration-200 {{ $isSchools ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400 dark:text-gray-500 group-hover:text-gray-600 dark:group-hover:text-gray-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
                         </svg>
-                        <span>{{ __('School Profiles') }}</span>
+                        <span>{{ __('Organizations') }}</span>
                     </a>
                 @endif
 
@@ -224,7 +225,7 @@ new class extends Component
                         <svg class="h-5 w-5 transition-colors duration-200 {{ $isGradesDivisions ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400 dark:text-gray-500 group-hover:text-gray-600 dark:group-hover:text-gray-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/>
                         </svg>
-                        <span>{{ __('Grade & Division') }}</span>
+                        <span>{{ $orgLabels['grade_division'] }}</span>
                     </a>
                 @endif
 
@@ -280,7 +281,7 @@ new class extends Component
                         <svg class="h-5 w-5 transition-colors duration-200 {{ $isStudents ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400 dark:text-gray-500 group-hover:text-gray-600 dark:group-hover:text-gray-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
                         </svg>
-                        <span>{{ __('Students') }}</span>
+                        <span>{{ $orgLabels['members'] }}</span>
                     </a>
 
                     @php

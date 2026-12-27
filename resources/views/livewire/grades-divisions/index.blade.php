@@ -194,6 +194,9 @@ new class extends Component {
 
 ?>
 
+@php
+    $orgLabels = \App\Support\OrgLabels::current();
+@endphp
 <div class="space-y-8">
     <!-- Top Header Overview Card -->
     <div class="bg-white dark:bg-gray-800 rounded-3xl p-6 sm:p-8 shadow-xl shadow-gray-200/40 dark:shadow-none border border-gray-100 dark:border-gray-700 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
@@ -204,9 +207,9 @@ new class extends Component {
                 </svg>
             </div>
             <div>
-                <h3 class="text-xl font-extrabold text-gray-900 dark:text-gray-100">{{ __('Grade & Division Management') }}</h3>
+                <h3 class="text-xl font-extrabold text-gray-900 dark:text-gray-100">{{ $orgLabels['grade_division'] }} {{ __('Management') }}</h3>
                 <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    {{ __('Manage school standards and their associated division sections') }}
+                    Manage {{ strtolower($orgLabels['grades']) }} and their associated {{ strtolower($orgLabels['divisions']) }}
                 </p>
             </div>
         </div>
@@ -215,7 +218,7 @@ new class extends Component {
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/>
                 </svg>
-                <span>{{ __('Add Grade') }}</span>
+                <span>Add {{ $orgLabels['grade'] }}</span>
             </button>
         </div>
     </div>
@@ -227,7 +230,7 @@ new class extends Component {
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
             </svg>
         </span>
-        <input type="text" wire:model.live.debounce.150ms="search" placeholder="Search grades or divisions..." class="w-full pl-10 pr-4 py-3 bg-white dark:bg-gray-800 border-gray-100 dark:border-gray-700 rounded-2xl dark:text-gray-300 focus:border-indigo-500 dark:focus:border-indigo-600 focus:ring-indigo-500 dark:focus:ring-indigo-600 shadow-md shadow-gray-200/20 dark:shadow-none" />
+        <input type="text" wire:model.live.debounce.150ms="search" placeholder="Search {{ strtolower($orgLabels['grades']) }} or {{ strtolower($orgLabels['divisions']) }}..." class="w-full pl-10 pr-4 py-3 bg-white dark:bg-gray-800 border-gray-100 dark:border-gray-700 rounded-2xl dark:text-gray-300 focus:border-indigo-500 dark:focus:border-indigo-600 focus:ring-indigo-500 dark:focus:ring-indigo-600 shadow-md shadow-gray-200/20 dark:shadow-none" />
     </div>
 
     <!-- Grid of Grade Cards -->
@@ -271,7 +274,7 @@ new class extends Component {
             </div>
         @empty
             <div class="bg-white dark:bg-gray-800 rounded-3xl p-12 text-center text-gray-400 dark:text-gray-500 border border-gray-100 dark:border-gray-700">
-                {{ __('No grades found.') }}
+                No {{ strtolower($orgLabels['grades']) }} found.
             </div>
         @endforelse
     </div>
@@ -300,7 +303,7 @@ new class extends Component {
                 <form wire:submit="saveGrade" class="p-6 sm:p-8 space-y-6">
                     <div class="flex items-center justify-between pb-4 border-b border-gray-100 dark:border-gray-700">
                         <h3 class="text-base font-bold text-gray-900 dark:text-gray-100">
-                            {{ $gradeId ? __('Edit Grade') : __('Add New Grade') }}
+                            {{ $gradeId ? 'Edit ' . $orgLabels['grade'] : 'Add New ' . $orgLabels['grade'] }}
                         </h3>
                         <button type="button" wire:click="$set('isModalOpen', false)" class="text-gray-400 hover:text-gray-500">
                             <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -311,16 +314,16 @@ new class extends Component {
 
                     <!-- Grade Name -->
                     <div>
-                        <x-input-label for="gradeName" :value="__('Grade Name')" />
-                        <x-text-input wire:model="gradeName" id="gradeName" type="text" class="mt-1 block w-full" required placeholder="e.g. Standard 1" />
+                        <x-input-label for="gradeName" :value="$orgLabels['grade'] . ' Name'" />
+                        <x-text-input wire:model="gradeName" id="gradeName" type="text" class="mt-1 block w-full" required placeholder="{{ $orgLabels['grade'] === 'Department' ? 'e.g. Engineering' : 'e.g. Standard 1' }}" />
                         <x-input-error :messages="$errors->get('gradeName')" class="mt-2" />
                     </div>
 
                     <!-- Add Divisions Section -->
                     <div class="space-y-3 pt-2 border-t border-gray-100 dark:border-gray-700">
-                        <x-input-label :value="__('Add Divisions')" />
+                        <x-input-label :value="'Add ' . $orgLabels['divisions']" />
                         <div class="flex gap-2">
-                            <x-text-input wire:model="newDivisionName" wire:keydown.enter.prevent="addDivision" type="text" class="block w-full" placeholder="e.g. Div A" />
+                            <x-text-input wire:model="newDivisionName" wire:keydown.enter.prevent="addDivision" type="text" class="block w-full" placeholder="{{ $orgLabels['division'] === 'Designation' ? 'e.g. Senior Developer' : 'e.g. Div A' }}" />
                             <button type="button" wire:click="addDivision" class="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition shadow shrink-0">
                                 {{ __('Add') }}
                             </button>
