@@ -83,5 +83,6 @@
             </div>
 
         </div>
+        <x-session-keep-alive />
     </body>
 </html>

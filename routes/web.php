@@ -2,6 +2,13 @@
 
 use Illuminate\Support\Facades\Route;
 
+Route::get('/session/keep-alive', function () {
+    return response()->json([
+        'token' => csrf_token(),
+        'authenticated' => auth()->check(),
+    ]);
+})->name('session.keep-alive');
+
 Route::view('/', 'welcome');
 Route::view('features', 'features')->name('features');
 Route::view('how-it-works', 'how-it-works')->name('how-it-works');
