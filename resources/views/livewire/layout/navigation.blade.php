@@ -121,6 +121,16 @@ new class extends Component
                     </a>
 
                     @php
+                        $isAdminPresses = request()->routeIs('presses.admin');
+                    @endphp
+                    <a href="{{ route('presses.admin') }}" wire:navigate class="group w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-200 {{ $isAdminPresses ? 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 shadow-sm' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800/40 hover:text-gray-900 dark:hover:text-gray-200' }}">
+                        <svg class="h-5 w-5 transition-colors duration-200 {{ $isAdminPresses ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400 dark:text-gray-500 group-hover:text-gray-600 dark:group-hover:text-gray-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+                        </svg>
+                        <span>{{ __('Printing Presses') }}</span>
+                    </a>
+
+                    @php
                         $isSettings = request()->routeIs('settings');
                     @endphp
                     <a href="{{ route('settings') }}" wire:navigate class="group w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-200 {{ $isSettings ? 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 shadow-sm' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800/40 hover:text-gray-900 dark:hover:text-gray-200' }}">
@@ -129,6 +139,26 @@ new class extends Component
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
                         </svg>
                         <span>{{ __('Settings & Gateways') }}</span>
+                    </a>
+                @endif
+
+                @php
+                    $isPressMember = $user->hasRole('printing_press') || $user->printingPresses()->exists();
+                    $isPressProfile = request()->routeIs('press.profile');
+                @endphp
+                @if($isPressMember)
+                    <div class="pt-3 pb-1 px-3">
+                        <div class="border-t border-gray-200 dark:border-gray-800 mb-2"></div>
+                        <p class="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                            {{ __('Printing Press Partner') }}
+                        </p>
+                    </div>
+
+                    <a href="{{ route('press.profile') }}" wire:navigate class="group w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-200 {{ $isPressProfile ? 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 shadow-sm' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800/40 hover:text-gray-900 dark:hover:text-gray-200' }}">
+                        <svg class="h-5 w-5 transition-colors duration-200 {{ $isPressProfile ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400 dark:text-gray-500 group-hover:text-gray-600 dark:group-hover:text-gray-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+                        </svg>
+                        <span>{{ __('Press Profile & Team') }}</span>
                     </a>
                 @endif
 
@@ -219,6 +249,26 @@ new class extends Component
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/>
                         </svg>
                         <span>{{ __('Parent Access') }}</span>
+                    </a>
+                @endif
+
+                @php
+                    $isPressMember = $user->hasRole('printing_press') || $user->printingPresses()->exists();
+                    $isPressProfile = request()->routeIs('press.profile');
+                @endphp
+                @if($isPressMember)
+                    <div class="pt-3 pb-1 px-3">
+                        <div class="border-t border-gray-200 dark:border-gray-800 mb-2"></div>
+                        <p class="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                            {{ __('Printing Press Partner') }}
+                        </p>
+                    </div>
+
+                    <a href="{{ route('press.profile') }}" wire:navigate class="group w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-semibold transition-all duration-200 {{ $isPressProfile ? 'bg-indigo-50 dark:bg-indigo-950/30 text-indigo-600 dark:text-indigo-400 shadow-sm' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800/40 hover:text-gray-900 dark:hover:text-gray-200' }}">
+                        <svg class="h-5 w-5 transition-colors duration-200 {{ $isPressProfile ? 'text-indigo-600 dark:text-indigo-400' : 'text-gray-400 dark:text-gray-500 group-hover:text-gray-600 dark:group-hover:text-gray-300' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+                        </svg>
+                        <span>{{ __('Press Profile & Team') }}</span>
                     </a>
                 @endif
 

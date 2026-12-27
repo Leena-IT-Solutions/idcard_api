@@ -54,6 +54,21 @@ Route::get('settings', function () {
     return view('settings');
 })->middleware(['auth'])->name('settings');
 
+Route::get('presses', function () {
+    if (! auth()->user()->hasRole('saas_admin')) {
+        abort(403);
+    }
+    return view('admin-presses');
+})->middleware(['auth'])->name('presses.admin');
+
+Route::get('press/profile', function () {
+    $user = auth()->user();
+    if (! $user->hasRole('printing_press') && ! $user->printingPresses()->exists() && ! $user->hasRole('saas_admin')) {
+        abort(403);
+    }
+    return view('press-profile');
+})->middleware(['auth'])->name('press.profile');
+
 Route::get('billing', function () {
     $user = auth()->user();
     $activeSchoolId = session('active_school_id');

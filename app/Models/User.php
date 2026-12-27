@@ -92,8 +92,9 @@ class User extends Authenticatable
                         }
                     } else {
                         // Remove parent role from the IDs to detach
-                        $parsedIds = array_keys($this->parseIds($ids));
-                        $ids = array_diff($parsedIds, [$parentRoleId]);
+                        $parsed = $this->parseIds($ids);
+                        $rawIds = array_is_list($parsed) ? $parsed : array_keys($parsed);
+                        $ids = array_values(array_diff($rawIds, [$parentRoleId]));
                     }
                 }
                 return parent::detach($ids, $touch);
@@ -133,5 +134,138 @@ class User extends Authenticatable
         if ($roleModel) {
             $this->roles()->syncWithoutDetaching($roleModel->id);
         }
+    }
+
+    public function printingPresses()
+    {
+        return $this->belongsToMany(PrintingPress::class, 'printing_press_users', 'user_id', 'printing_press_id')
+            ->withPivot(['id', 'role'])
+            ->withTimestamps();
+    }
+
+    public function activePrintingPresses()
+    {
+        return $this->printingPresses()->where('printing_presses.status', PrintingPress::STATUS_ACTIVE);
+    }
+
+    public function primaryPrintingPress(): ?PrintingPress
+    {
+        return $this->printingPresses()
+            ->orderByRaw("CASE WHEN printing_press_users.role = 'owner' THEN 0 ELSE 1 END")
+            ->orderBy('printing_presses.id', 'asc')
+            ->first();
+    }
+
+    public function activePrintingPress(): ?PrintingPress
+    {
+        return $this->activePrintingPresses()
+            ->orderByRaw("CASE WHEN printing_press_users.role = 'owner' THEN 0 ELSE 1 END")
+            ->orderBy('printing_presses.id', 'asc')
+            ->first();
+    }
+
+    /**
+     * All organization (school) IDs this user can access across direct roles and active printing press links.
+     *
+     * @return array<int>
+     */
+    public function accessibleSchoolIds(): array
+    {
+        if ($this->hasRole('saas_admin')) {
+            return School::orderBy('name', 'asc')->pluck('id')->map(fn ($id) => (int) $id)->all();
+        }
+
+        $directIds = SchoolUserRole::where('user_id', $this->id)
+            ->pluck('school_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $activePressIds = $this->activePrintingPresses()->pluck('printing_presses.id')->all();
+
+        $pressOrgIds = [];
+        if (! empty($activePressIds)) {
+            $pressOrgIds = OrganizationPress::whereIn('printing_press_id', $activePressIds)
+                ->where('status', OrganizationPress::STATUS_ACTIVE)
+                ->pluck('school_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+        }
+
+        $merged = array_values(array_unique(array_merge($directIds, $pressOrgIds)));
+        if (empty($merged)) {
+            return [];
+        }
+
+        return School::whereIn('id', $merged)
+            ->orderBy('name', 'asc')
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+    }
+
+    public function schools()
+    {
+        return School::whereIn('id', $this->accessibleSchoolIds())->orderBy('name', 'asc');
+    }
+
+    public function isDirectOrgAdmin(?int $schoolId): bool
+    {
+        if (! $schoolId) {
+            return false;
+        }
+
+        if ($this->hasRole('saas_admin')) {
+            return true;
+        }
+
+        return SchoolUserRole::where('user_id', $this->id)
+            ->where('school_id', $schoolId)
+            ->whereHas('role', fn ($q) => $q->where('slug', 'school_admin'))
+            ->exists();
+    }
+
+    public function activeManagingPressForOrg(?int $schoolId): ?PrintingPress
+    {
+        if (! $schoolId) {
+            return null;
+        }
+
+        $activePressIds = $this->activePrintingPresses()->pluck('printing_presses.id')->all();
+        if (empty($activePressIds)) {
+            return null;
+        }
+
+        $link = OrganizationPress::where('school_id', $schoolId)
+            ->whereIn('printing_press_id', $activePressIds)
+            ->where('status', OrganizationPress::STATUS_ACTIVE)
+            ->orderBy('id', 'asc')
+            ->first();
+
+        return $link?->press;
+    }
+
+    public function canManageOrgOperations(?int $schoolId): bool
+    {
+        if (! $schoolId) {
+            return false;
+        }
+
+        return $this->isDirectOrgAdmin($schoolId) || $this->activeManagingPressForOrg($schoolId) !== null;
+    }
+
+    public function canAccessOrgMembersOrExports(?int $schoolId): bool
+    {
+        if (! $schoolId) {
+            return false;
+        }
+
+        if ($this->canManageOrgOperations($schoolId)) {
+            return true;
+        }
+
+        return SchoolUserRole::where('user_id', $this->id)
+            ->where('school_id', $schoolId)
+            ->whereHas('role', fn ($q) => $q->whereIn('slug', ['school_admin', 'teacher']))
+            ->exists();
     }
 }

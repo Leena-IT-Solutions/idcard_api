@@ -26,7 +26,39 @@ new class extends Component {
 ?>
 
 <div>
-    @if (!auth()->user()->hasRole('school_admin') && !auth()->user()->hasRole('saas_admin'))
+    @php
+        $currentUser = auth()->user();
+        $userPress = $currentUser?->primaryPrintingPress();
+    @endphp
+
+    @if ($userPress)
+        <div class="bg-gradient-to-r from-indigo-900 to-slate-900 text-white rounded-3xl p-6 border border-indigo-800/60 flex flex-col md:flex-row md:items-center md:justify-between gap-6 shadow-md">
+            <div class="flex items-start space-x-4">
+                <div class="p-3.5 bg-amber-400 text-slate-950 rounded-2xl shrink-0 shadow">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h4 class="font-extrabold text-white text-base leading-tight">{{ $userPress->name }}</h4>
+                        <span class="px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-300 font-mono text-[11px] font-black">{{ $userPress->invite_code }}</span>
+                    </div>
+                    <p class="text-xs text-indigo-200 mt-1.5 leading-relaxed max-w-xl">
+                        Manage your linked organizations, create new client organizations, or share your invite link so schools, colleges, and companies connect directly to your press.
+                    </p>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5 shrink-0 self-end md:self-auto">
+                <a href="{{ route('schools') }}" wire:navigate class="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs uppercase tracking-wider rounded-xl transition shadow">
+                    Organizations ({{ $userPress->activeOrganizations()->count() }})
+                </a>
+                <a href="{{ route('press.profile') }}" wire:navigate class="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs uppercase tracking-wider rounded-xl transition">
+                    Press Profile & Invite Link
+                </a>
+            </div>
+        </div>
+    @elseif (!auth()->user()->hasRole('school_admin') && !auth()->user()->hasRole('saas_admin') && !auth()->user()->hasRole('printing_press'))
         <div class="bg-gradient-to-r from-violet-50 to-indigo-50 dark:from-violet-950/20 dark:to-indigo-950/20 rounded-3xl p-6 border border-violet-100/70 dark:border-violet-900/30 flex flex-col md:flex-row md:items-center md:justify-between gap-6 shadow-sm mt-6">
             <div class="flex items-start space-x-4">
                 <div class="p-3.5 bg-gradient-to-br from-violet-500 to-indigo-600 text-white rounded-2xl shrink-0 shadow-md shadow-indigo-500/10">

@@ -6,6 +6,9 @@ use Illuminate\Support\Facades\Mail;
 use Livewire\Volt\Component;
 
 new class extends Component {
+    // Partner & Onboarding Settings
+    public int $organizationSignupBonusCredits = 50;
+
     // Razorpay Fields
     public string $razorpayKeyId = '';
     public string $razorpayKeySecret = '';
@@ -39,6 +42,9 @@ new class extends Component {
 
     public function mount(): void
     {
+        // Partner & Onboarding
+        $this->organizationSignupBonusCredits = max(0, (int) Setting::get('organization_signup_bonus_credits', 50));
+
         // Razorpay
         $this->razorpayKeyId = (string) Setting::get('razorpay_key_id', config('services.razorpay.key_id', ''));
         $this->razorpayKeySecret = (string) Setting::get('razorpay_key_secret', config('services.razorpay.key_secret', ''));
@@ -59,6 +65,17 @@ new class extends Component {
         $this->whatsappOtpTemplate = (string) Setting::get('whatsapp_otp_template', config('services.whatsapp.otp_template', ''));
         $this->whatsappOtpEnabled = (bool) Setting::get('whatsapp_otp_enabled', config('services.whatsapp.otp_enabled', false));
         $this->testWhatsappRecipient = auth()->user()->mobile ?? '';
+    }
+
+    public function savePartnerSettings(): void
+    {
+        $this->validate([
+            'organizationSignupBonusCredits' => 'required|integer|min:0|max:100000',
+        ]);
+
+        Setting::set('organization_signup_bonus_credits', (int) $this->organizationSignupBonusCredits, 'partner', false);
+
+        $this->toast('Organization welcome bonus credits saved successfully!');
     }
 
     public function saveRazorpay(): void
@@ -302,6 +319,57 @@ new class extends Component {
                 {{ __('Database Encryption Active') }}
             </span>
         </div>
+    </div>
+
+    <!-- ========================================================================= -->
+    <!-- 0. ORGANIZATION ONBOARDING & PARTNER SETTINGS                             -->
+    <!-- ========================================================================= -->
+    <div class="bg-white dark:bg-gray-800 rounded-3xl p-6 sm:p-8 shadow-xl border border-gray-100 dark:border-gray-700 transition-all duration-300">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-gray-100 dark:border-gray-700">
+            <div>
+                <h2 class="text-xs font-black uppercase tracking-widest text-gray-900 dark:text-gray-100 flex items-center gap-2">
+                    <span class="text-indigo-600 dark:text-indigo-400">🎁</span>
+                    {{ __('ORGANIZATION ONBOARDING & PARTNER PROGRAM') }}
+                </h2>
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                    {{ __('Configure the free starter credits automatically granted to every new organization (school, college, or company). Printing press accounts use the software for free.') }}
+                </p>
+            </div>
+            <span class="px-3 py-1 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 rounded-xl text-xs font-bold self-start sm:self-auto">
+                1 Credit = 1 Exported Card
+            </span>
+        </div>
+
+        <form wire:submit="savePartnerSettings" class="mt-6 space-y-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+                <div>
+                    <label for="organizationSignupBonusCredits" class="block text-xs font-bold text-gray-700 dark:text-gray-300 mb-2">
+                        {{ __('Organization Welcome Bonus (Starter Credits)') }}
+                    </label>
+                    <input id="organizationSignupBonusCredits" type="number" min="0" max="100000" wire:model="organizationSignupBonusCredits"
+                           class="w-full px-4 py-3 bg-gray-50 dark:bg-gray-900/60 border border-gray-200 dark:border-gray-700 rounded-2xl text-sm font-mono font-bold text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition" />
+                    <p class="text-[11px] text-gray-400 dark:text-gray-500 mt-1.5">
+                        {{ __('Granted once to each newly created organization wallet. Set to 0 to disable free starter credits.') }}
+                    </p>
+                    @error('organizationSignupBonusCredits') <p class="text-rose-500 text-[11px] mt-1">{{ $message }}</p> @enderror
+                </div>
+
+                <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-900/50 border border-gray-100 dark:border-gray-700/70 text-xs text-gray-600 dark:text-gray-300 space-y-1.5">
+                    <p class="font-bold text-gray-900 dark:text-gray-100">How Billing Works with Printing Presses</p>
+                    <p class="text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed">
+                        Printing presses register and manage linked organizations for free. Credits are only deducted when cards are exported, and always from the organization's own wallet.
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex justify-end pt-2">
+                <button type="submit" wire:loading.attr="disabled" wire:target="savePartnerSettings"
+                        class="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold uppercase tracking-wider rounded-xl transition shadow-lg shadow-indigo-600/20 cursor-pointer flex items-center gap-2">
+                    <span wire:loading.remove wire:target="savePartnerSettings">{{ __('Save Onboarding Settings') }}</span>
+                    <span wire:loading wire:target="savePartnerSettings">{{ __('Saving...') }}</span>
+                </button>
+            </div>
+        </form>
     </div>
 
     <!-- ========================================================================= -->

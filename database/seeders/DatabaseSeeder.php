@@ -21,6 +21,7 @@ class DatabaseSeeder extends Seeder
             'school_admin' => 'School Admin',
             'teacher' => 'Teacher',
             'parent' => 'Parent',
+            'printing_press' => 'Printing Press',
         ];
 
         foreach ($roles as $slug => $name) {
@@ -36,8 +37,8 @@ class DatabaseSeeder extends Seeder
                 'password' => bcrypt('password'),
             ]
         );
-        $allRoleIds = \App\Models\Role::pluck('id')->toArray();
-        $sandeep->roles()->sync($allRoleIds);
+        $defaultAdminRoleIds = \App\Models\Role::whereIn('slug', ['saas_admin', 'school_admin', 'teacher', 'parent'])->pluck('id')->toArray();
+        $sandeep->roles()->sync($defaultAdminRoleIds);
 
         $leena = User::firstOrCreate(
             ['email' => 'leenaadam28@gmail.com'],
@@ -47,7 +48,7 @@ class DatabaseSeeder extends Seeder
                 'password' => bcrypt('password'),
             ]
         );
-        $leena->roles()->sync($allRoleIds);
+        $leena->roles()->sync($defaultAdminRoleIds);
 
         $this->call(TemplateSeeder::class);
     }
